@@ -1,0 +1,25 @@
+// PhoneVR Hands CI: Maven Central, GitHub derleme makinelerini sık sık kısıtlıyor
+// (429 / "Could not find"). Tüm Maven Central adreslerini Google'ın resmi
+// Maven Central aynasına yönlendiriyoruz.
+def MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def redirect = { RepositoryHandler repos ->
+    repos.configureEach { repo ->
+        if (repo instanceof MavenArtifactRepository) {
+            def u = repo.url.toString()
+            if (u.contains('repo.maven.apache.org') || u.contains('repo1.maven.org')) {
+                repo.url = MIRROR
+            }
+        }
+    }
+}
+
+beforeSettings { settings ->
+    redirect(settings.pluginManagement.repositories)
+    redirect(settings.dependencyResolutionManagement.repositories)
+}
+
+allprojects {
+    redirect(buildscript.repositories)
+    redirect(repositories)
+}
