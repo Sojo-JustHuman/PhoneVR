@@ -23,3 +23,13 @@ allprojects {
     redirect(buildscript.repositories)
     redirect(repositories)
 }
+
+// zxing-cpp 2.3.0-SNAPSHOT eskiden s01.oss.sonatype.org'dan geliyordu; o sunucu
+// 2025'te kapandı. Aynı kütüphanenin Maven Central'da yayınlanmış 2.3.0 sürümünü kullan.
+allprojects {
+    configurations.configureEach {
+        resolutionStrategy.dependencySubstitution {
+            substitute module('io.github.zxing-cpp:android') using module('io.github.zxing-cpp:android:2.3.0')
+        }
+    }
+}
