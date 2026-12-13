@@ -14,13 +14,9 @@ permissions:
   checks: write
   pull-requests: write
 
+# PhoneVR Hands: orijinal CI sadece elle çalıştırılır (imza anahtarları bu fork'ta yok).
+# Asıl derleme: hands-apk.yml
 on:
-  push:
-    branches: [ master ]
-  pull_request:
-    branches: [ master ]
-  repository_dispatch:
-    types: [ok-to-test-command]
   workflow_dispatch:
 
 # defaults:

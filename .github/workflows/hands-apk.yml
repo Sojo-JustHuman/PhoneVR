@@ -1,0 +1,65 @@
+name: PhoneVR Hands APK
+
+# Her push'ta telefon uygulamasını (noGvr, debug) derler.
+# Sonuç: Actions sekmesinde ilgili çalışmanın altında "PhoneVR-Hands-apk" dosyası.
+
+on:
+  push:
+    branches: [ master ]
+  workflow_dispatch:
+
+env:
+  GRADLE_DIR: code/mobile/android/PhoneVR
+  NDK_VERSION: 25.2.9519653
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: 'true'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Rust 1.83 (ALVR 20.8 dönemi)
+        run: |
+          rustup toolchain install 1.83.0 --profile minimal
+          rustup default 1.83.0
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: ${{ env.GRADLE_DIR }}/ALVR/
+
+      - name: Android NDK ${{ env.NDK_VERSION }}
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${NDK_VERSION}" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Prepare deps
+        run: |
+          cd "$GRADLE_DIR"
+          bash prepare-hands-deps.sh
+
+      - name: Build APK (noGvr debug)
+        run: |
+          cd "$GRADLE_DIR"
+          chmod +x ./gradlew
+          ./gradlew :app:assembleNoGvrDebug --warning-mode=all --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhoneVR-Hands-apk
+          path: ${{ env.GRADLE_DIR }}/app/build/outputs/apk/noGvr/debug/*.apk
+          if-no-files-found: error
