@@ -8,6 +8,9 @@ on:
     branches: [ master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 env:
   GRADLE_DIR: code/mobile/android/PhoneVR
   NDK_VERSION: 25.2.9519653
@@ -77,3 +80,17 @@ jobs:
           name: PhoneVR-Hands-apk
           path: ${{ env.GRADLE_DIR }}/app/build/outputs/apk/noGvr/debug/*.apk
           if-no-files-found: error
+
+      # Telefondan kolayca indirilebilsin diye APK'yı sabit bir "son sürüm" sayfasına koy:
+      # https://github.com/<kullanıcı>/PhoneVR/releases/tag/hands-latest
+      - name: Publish hands-latest release
+        if: github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(ls ${{ env.GRADLE_DIR }}/app/build/outputs/apk/noGvr/debug/*.apk | head -1)
+          cp "$APK" PhoneVR-Hands.apk
+          NOTES="Otomatik derleme: ${GITHUB_SHA::7} - $(git log -1 --format=%s)"
+          gh release delete hands-latest --yes --cleanup-tag || true
+          gh release create hands-latest PhoneVR-Hands.apk --prerelease \
+            --title "PhoneVR Hands (son derleme)" --notes "$NOTES" --target "$GITHUB_SHA"
