@@ -40,6 +40,11 @@ jobs:
           cache-on-failure: true
           workspaces: ${{ env.GRADLE_DIR }}/ALVR/
 
+      # Gradle bağımlılıklarını önbellekler: Maven sunucusu bazen 429 (çok fazla istek) döner
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
       - name: Android NDK ${{ env.NDK_VERSION }}
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${NDK_VERSION}" > /dev/null
@@ -55,7 +60,11 @@ jobs:
         run: |
           cd "$GRADLE_DIR"
           chmod +x ./gradlew
-          ./gradlew :app:assembleNoGvrDebug --warning-mode=all --stacktrace
+          for i in 1 2 3; do
+            ./gradlew :app:assembleNoGvrDebug --warning-mode=all --stacktrace && exit 0
+            echo "Derleme denemesi $i başarısız, 60 sn sonra tekrar"; sleep 60
+          done
+          exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

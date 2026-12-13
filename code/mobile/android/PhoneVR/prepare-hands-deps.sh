@@ -25,7 +25,13 @@ rm -rf cardboard cardboard-src
 git clone https://github.com/nift4/cardboard.git cardboard-src
 git -C cardboard-src checkout "$CARDBOARD_COMMIT"
 pushd cardboard-src
-./gradlew sdk:assembleRelease -Parm64-v8a
+# Maven sunucusu geçici 429 hatası verebiliyor: 3 kez dene
+ok=0
+for i in 1 2 3; do
+    if ./gradlew sdk:assembleRelease -Parm64-v8a; then ok=1; break; fi
+    echo "Cardboard derleme denemesi $i başarısız, 60 sn sonra tekrar"; sleep 60
+done
+[ "$ok" = 1 ] || exit 1
 popd
 
 mkdir cardboard
