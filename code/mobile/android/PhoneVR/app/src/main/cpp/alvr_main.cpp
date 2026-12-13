@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "nlohmann/json.hpp"
+#include "timewarp.h"
 #include "utils.h"
 
 using namespace nlohmann;
@@ -43,6 +44,11 @@ struct NativeContext {
     // Une one texture per eye, no need for swapchains.
     GLuint lobbyTextures[2] = {0, 0};
     GLuint streamTextures[2] = {0, 0};
+
+    // PhoneVR Hands: zaman bükme
+    Timewarp timewarp;
+    bool hasStreamFrame = false;          // akış başladığından beri en az bir kare geldi mi
+    AlvrViewParams frameViews[2] = {};    // son gelen karenin çizildiği göz yönleri
 
     float eyeOffsets[2] = {0.0, 0.0};
     AlvrFov fovArr[2] = {};
@@ -237,6 +243,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_viritualisres_phonevr_ALVRActivity_surfaceCreatedNative(JNIEnv *, jobject) {
     alvr_initialize_opengl();
 
+    CTX.timewarp.contextLost();
     CTX.glContextRecreated = true;
 }
 
@@ -456,6 +463,10 @@ extern "C" JNIEXPORT void JNICALL Java_viritualisres_phonevr_ALVRActivity_render
 
                 alvr_start_stream_opengl(render_config);
 
+                CTX.hasStreamFrame = false;
+                if (!CTX.timewarp.start(config.view_width, config.view_height))
+                    error("Timewarp could not start, showing frames without reprojection");
+
                 info("ALVR Poll Event: ALVR_EVENT_STREAMING_STARTED, opengl stream started and "
                      "input "
                      "Thread started...");
@@ -469,6 +480,8 @@ extern "C" JNIEXPORT void JNICALL Java_viritualisres_phonevr_ALVRActivity_render
                 CTX.inputThread.join();
 
                 GL(glDeleteTextures(2, CTX.streamTextures));
+                CTX.timewarp.destroyTargets();
+                CTX.hasStreamFrame = false;
                 info("ALVR Poll Event: ALVR_EVENT_STREAMING_STOPPED, Stream stopped deleted "
                      "textures.");
             }
@@ -485,20 +498,42 @@ extern "C" JNIEXPORT void JNICALL Java_viritualisres_phonevr_ALVRActivity_render
         if (CTX.streaming) {
             void *streamHardwareBuffer = nullptr;
 
-            AlvrViewParams dummyViewParams;
-            auto timestampNs = alvr_get_frame(&dummyViewParams, &streamHardwareBuffer);
+            // Not: alvr_get_frame İKİ göz için yazar (eskiden tek elemanlı değişkene
+            // yazılıp yığın taşıyordu).
+            AlvrViewParams newFrameViews[2] = {};
+            auto timestampNs = alvr_get_frame(newFrameViews, &streamHardwareBuffer);
 
-            if (timestampNs == -1) {
+            if (timestampNs != -1) {
+                uint32_t swapchainIndices[2] = {0, 0};
+                alvr_render_stream_opengl(streamHardwareBuffer, swapchainIndices);
+                alvr_report_submit(timestampNs, 0);
+
+                CTX.frameViews[0] = newFrameViews[0];
+                CTX.frameViews[1] = newFrameViews[1];
+                CTX.hasStreamFrame = true;
+            }
+
+            // Eskiden yeni kare yoksa hiçbir şey çizilmeden dönülüyordu; ekranda
+            // titreme/bozulma olarak görünüyordu. Artık son kare yeniden kullanılıyor.
+            if (!CTX.hasStreamFrame) {
                 return;
             }
 
-            uint32_t swapchainIndices[2] = {0, 0};
-            alvr_render_stream_opengl(streamHardwareBuffer, swapchainIndices);
-
-            alvr_report_submit(timestampNs, 0);
-
-            viewsDescs[0].texture = CTX.streamTextures[0];
-            viewsDescs[1].texture = CTX.streamTextures[1];
+            if (CTX.timewarp.ready()) {
+                AlvrPose now = getPose(GetBootTimeNano() + VSYNC_QUEUE_INTERVAL_NS);
+                for (int eye = 0; eye < 2; eye++) {
+                    CTX.timewarp.render(eye,
+                                        CTX.streamTextures[eye],
+                                        CTX.frameViews[eye].pose.orientation,
+                                        CTX.frameViews[eye].fov,
+                                        now.orientation,
+                                        CTX.fovArr[eye]);
+                    viewsDescs[eye].texture = CTX.timewarp.output(eye);
+                }
+            } else {
+                viewsDescs[0].texture = CTX.streamTextures[0];
+                viewsDescs[1].texture = CTX.streamTextures[1];
+            }
         } else {
             AlvrPose pose = getPose(GetBootTimeNano() + VSYNC_QUEUE_INTERVAL_NS);
 
