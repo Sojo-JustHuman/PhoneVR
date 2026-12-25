@@ -14,7 +14,7 @@
 
 **Parmak boyları (`el_iskelet.h`)** Görüntüden gelen 21 nokta, kemik boyları sabit bir el iskeletine oturtulur. Uzaklık yanlış tahmin edilse de parmaklar uzamaz. Çizilen el modeli de aynı iskelete bağlıdır.
 
-**Odada hareket, 6DoF (`konum.cpp`)** Kamera görüntüsündeki köşe gibi belirgin noktalar kareden kareye izlenir. Aynı nokta başın birkaç farklı yerinden görülünce hem noktanın hem başın yeri hesaplanır, gerçek ölçek ivme ölçerden gelir (yöntemin adı MSCKF). Yeri kesinleşen noktalar haritaya girer ve geri görülünce birikmiş kaymayı siler. Dış kütüphane yoktur. Görüntü yerinde duruyorsa baş da duruyor sayılır; yerinde dönen kişinin boynu sabit sayılır. İki kare arasını sensörler doldurur (`hareket.cpp`).
+**Odada hareket, 6DoF (`konum.cpp`)** Kamera görüntüsündeki köşe gibi belirgin noktalar kareden kareye izlenir. Aynı nokta başın birkaç farklı yerinden görülünce hem noktanın hem başın yeri hesaplanır, gerçek ölçek ivme ölçerden gelir (yöntemin adı MSCKF). İzlenen noktalar en geç 0,3 saniyede bir düzeltmede kullanılır; uzaklığı bulunamayan noktaya oda ölçeğinde bir uzaklık varsayılır ("sonsuzda" demek her sürüklenmeyi haklı çıkarırdı). Yeri kesinleşen noktalar haritaya girer ve geri görülünce birikmiş kaymayı siler. Dış kütüphane yoktur. Görüntü yerinde duruyorsa baş da duruyor sayılır; yerinde dönen kişinin boynu sabit sayılır. İki kare arasını sensörler doldurur (`hareket.cpp`).
 
 **Kamera-sensör uyumu (`ayarla.cpp`)** 6DoF açılmadan önce kişi başını sağa sola çevirir. Görüntünün kayışı ile jiroskobun söylediği dönüş karşılaştırılır; kameranın saat farkı, gerçek odağı, yönü ve görüntüye giren gözlük kenarı ölçülür. Telefonun bildirdiği değerlere güvenilmez.
 

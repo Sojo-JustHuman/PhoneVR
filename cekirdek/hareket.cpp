@@ -22,7 +22,7 @@ void Hareket::kayitBasla(char tur, int64_t ns) {
 }
 std::vector<uint8_t> Hareket::kayit() {
     std::lock_guard<std::mutex> l(k_);
-    std::vector<uint8_t> o{'A', 'V', 'K', '1'}; o.insert(o.end(), kay_[0].begin(), kay_[0].end()); o.insert(o.end(), kay_[1].begin(), kay_[1].end());
+    std::vector<uint8_t> o{'A', 'V', 'K', '1', 'T'}; int64_t boyu = int64_t(bilgi_.size()); const uint8_t *bp = reinterpret_cast<const uint8_t *>(&boyu); o.insert(o.end(), bp, bp + 8); o.insert(o.end(), bilgi_.begin(), bilgi_.end()); o.insert(o.end(), kay_[0].begin(), kay_[0].end()); o.insert(o.end(), kay_[1].begin(), kay_[1].end());
     return o;
 }
 void Hareket::jiroskop(V3 w, int64_t ns) {

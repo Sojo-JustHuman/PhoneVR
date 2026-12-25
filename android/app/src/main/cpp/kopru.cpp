@@ -64,6 +64,7 @@ J(elBitti)(JNIEnv *, jclass) { ev->elBitti(); }
 J(konumKaresi)(JNIEnv *e, jclass, jobject y, jint en, jint boy, jint satir, jfloat odak, jint aci, jfloat satirSn, jlong ns) {
     ev->konumKaresi(adres<uint8_t>(e, y), en, boy, satir, odak, aci, satirSn, ns);
 }
+J(telefonBilgi)(JNIEnv *e, jclass, jstring s) { const char *c = e->GetStringUTFChars(s, nullptr); if (c) { ev->telefonBilgi(c); e->ReleaseStringUTFChars(s, c); } }
 extern "C" JNIEXPORT jbyteArray JNICALL Java_com_avuc_ev_Kopru_kayitAl(JNIEnv *e, jclass) {
     std::vector<uint8_t> k = ev->kayitAl(); if (k.empty()) return nullptr;
     jbyteArray d = e->NewByteArray(jsize(k.size())); if (d) e->SetByteArrayRegion(d, 0, jsize(k.size()), reinterpret_cast<const jbyte *>(k.data()));

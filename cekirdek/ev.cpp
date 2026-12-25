@@ -750,6 +750,7 @@ void Ev::konumKaresi(const uint8_t *y, int en, int boy, int satir, float odak, i
     a.kol = {KAMERA.y, -KAMERA.x, -.005f};              // aynı kamera yeri, telefonun kendi eksenlerinde
     if (float d = ic->hareket.kare(y, satir, ns, a, an, mk, n)) { std::lock_guard<std::mutex> l(ic->kilit); ic->kafa.yawKaydir(d); }
 }
+void Ev::telefonBilgi(const std::string &s) { ic->hareket.telefonBilgi(s); }
 std::vector<uint8_t> Ev::kayitAl() { std::lock_guard<std::mutex> l(ic->kilit); return std::move(ic->kayitCikan); }
 bool Ev::konumAcik() { return ic->hareket.olcum([](TelefonOlcumu &o) { return o.kamerayiSabitle(); }); }
 void Ev::denemeHareket(int s, float i) { ic->denemeSayfa = s; ic->denemeIler = i; }

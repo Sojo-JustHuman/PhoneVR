@@ -84,8 +84,8 @@ class KonumMotoru {
     bool duzelt1(Nokta &, float u, float v);
     void duzeltCok(Satirlar &);
     void hizSifir(double sigma);
-    void tekSatir(const int *ix, const double *kat, int m, double r, double sigma);
-    void boyunSabit(double sigma);
+    bool tekSatir(const int *ix, const double *kat, int m, double r, double sigma);
+    bool boyunSabit(double sigma);
     float paralaks() const;
     void uygula(const double *dx);
     void klonla();
@@ -106,6 +106,7 @@ class KonumMotoru {
     std::vector<double> P_;
     double Fi_[9][15], Qi_[9][9];       // kare arası birikmiş geçiş
     double sureI_ = 0;
+    int64_t duzNs_ = 0;                 // görüntüyle son düzeltme anı
     std::vector<Klon> kl_;
     std::vector<Nokta> no_;
     std::vector<Imu> bekle_;

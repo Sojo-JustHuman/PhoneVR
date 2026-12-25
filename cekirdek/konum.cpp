@@ -56,7 +56,7 @@ void KonumMotoru::baslat(const KonumAyar &a, Q govde, V3 sapma, int64_t ns, V3 y
 }
 // Haritayı boşalt; ölçülmüş kalibrasyon (sapmalar, odak, kamera yeri) kalır
 void KonumMotoru::sifirla(int64_t ns) {
-    no_.clear(); kl_.clear(); n_ = TABAN; v_ = {}; t_ = ns;
+    no_.clear(); kl_.clear(); duzNs_ = ns; n_ = TABAN; v_ = {}; t_ = ns;
     for (int i = 0; i < 9; i++) for (int j = 0; j < TABAN; j++) P(i, j) = P(j, i) = 0;
     const double s[3] = {.035, 1e-3, kareNo_ && durVa_ > .1f ? .7 : .15};   // hareket ederken yeniden başlıyorsa hız belirsizdir
     for (int i = 0; i < 9; i++) P(i, i) = s[i / 3] * s[i / 3];
@@ -165,25 +165,28 @@ bool KonumMotoru::duzelt1(Nokta &o, float gu, float gv) {
     return true;
 }
 // Tek satırlık düzeltme: toplam(kat * d[ix]) için r farkı ölçüldü
-void KonumMotoru::tekSatir(const int *ix, const double *kat, int m, double r, double sg) {
+bool KonumMotoru::tekSatir(const int *ix, const double *kat, int m, double r, double sg) {
     std::vector<double> g(static_cast<size_t>(n_)), dx(static_cast<size_t>(n_));
     for (int k = 0; k < m; k++) { const double *s = &P(ix[k], 0); for (int j = 0; j < n_; j++) g[size_t(j)] += kat[k] * s[j]; }
     double S = sg * sg; for (int k = 0; k < m; k++) S += kat[k] * g[size_t(ix[k])];
-    if (r * r > 25 * S) return;
+    if (r * r > 25 * S) return false;
     for (int j = 0; j < n_; j++) dx[size_t(j)] = g[size_t(j)] / S * r;
     for (int i = 0; i < n_; i++) { double k = g[size_t(i)] / S, *p = &P(i, 0); for (int j = 0; j < n_; j++) p[j] -= k * g[size_t(j)]; }
     uygula(dx.data());
+    return true;
 }
 void KonumMotoru::hizSifir(double sg) { const double bir = 1; for (int i = 6; i < 9; i++) tekSatir(&i, &bir, 1, -double(i == 6 ? v_.x : i == 7 ? v_.y : v_.z), sg); }
 // Boyun, penceredeki en eski andaki yerinde duruyor
-void KonumMotoru::boyunSabit(double sg) {
+bool KonumMotoru::boyunSabit(double sg) {
+    bool ol = true;
     for (int e = 0; e < 3; e++) {
         const Klon &z = kl_[0]; M3 A = carp(matris(q_), sap(a_.boyun)), B = carp(matris(z.q), sap(a_.boyun));
         V3 f = z.p + dondur(z.q, a_.boyun) - p_ - dondur(q_, a_.boyun);
         const int ix[8] = {0, 1, 2, 3 + e, TABAN, TABAN + 1, TABAN + 2, TABAN + 3 + e};
         const double k[8] = {-A.m[e][0], -A.m[e][1], -A.m[e][2], 1, B.m[e][0], B.m[e][1], B.m[e][2], -1};
-        tekSatir(ix, k, 8, double(e == 0 ? f.x : e == 1 ? f.y : f.z), sg);
+        ol &= tekSatir(ix, k, 8, double(e == 0 ? f.x : e == 1 ? f.y : f.z), sg);
     }
+    return ol;
 }
 
 // Boyun hiç kıpırdamadıysa noktalar nerede görünmeliydi, gerçekten nerede göründü? (piksel, ortanca; bilinmiyorsa -1)
@@ -264,9 +267,19 @@ bool KonumMotoru::ucgenle(const Nokta &o, V3 &X, double &goreli) const {
 
 // Bir noktanın bütün görüşlerinden, noktanın kendisi yok edilmiş (ya da haritaya alınmış) denklemler çıkarır
 int KonumMotoru::noktaSatir(Nokta &o, bool haritaya, Satirlar &cikti) {
-    V3 X; double gor; if (o.b.size() < 3 || !ucgenle(o, X, gor)) return 0;
+    V3 X; double gor = 9; if (o.b.size() < 3) return 0;
+    // Yer değiştirme az ya da yanlışsa uzaklık bulunamaz; "nokta sonsuzda" demek her sürüklenmeyi haklı çıkarır.
+    // Odadaki eşya sonsuzda olamaz: böyle noktada oda ölçeğinde bir uzaklık (geniş payla) varsayılır.
+    const Klon *ilk = nullptr; for (const Klon &z : kl_) if (z.no == o.b[0].no) ilk = &z;
+    if (!ilk) return 0;
+    bool ol = ucgenle(o, X, gor); float uz = ol ? boy(X - ilk->p) : 99; const bool onsel = !ol || gor > .35 || uz > 9;
+    if (onsel) {
+        if (haritaya) return 0;
+        Q cq; V3 cp; anKamera(ilk->q, ilk->p, ilk->w, ilk->v, o.b[0].v, cq, cp);
+        X = cp + dondur(cq, V3{(o.b[0].u - a_.en * .5f) / float(f_), (o.b[0].v - a_.boy * .5f) / float(f_), 1}) * derinlik_; uz = boy(X - ilk->p);
+    }
     const double SG = 1.2; const int G = ORT + 1;
-    double A[2 * (KLON + 2)][3]; static thread_local std::vector<double> B; B.assign(size_t(2 * (KLON + 2) * G), 0); int m = 0;
+    double A[2 * (KLON + 2) + 1][3]; static thread_local std::vector<double> B; B.assign(size_t((2 * (KLON + 2) + 1) * G), 0); int m = 0;
     for (const Bakis &b : o.b) for (size_t k = 0; k < kl_.size(); k++) if (kl_[k].no == b.no) {
         Turev t; float u, v; const Klon &z = kl_[k]; if (!izdusum(z.q, z.p, z.w, z.v, X, b.v, u, v, &t)) return 0;
         for (int i = 0; i < 2; i++, m++) {
@@ -274,14 +287,20 @@ int KonumMotoru::noktaSatir(Nokta &o, bool haritaya, Satirlar &cikti) {
             for (int j = 0; j < 8; j++) s[j] = t.K[i][j] / SG;
             for (int j = 0; j < 3; j++) { s[8 + 6 * k + size_t(j)] = t.T[i][j] / SG; s[11 + 6 * k + size_t(j)] = t.Y[i][j] / SG; A[m][j] = t.X[i][j] / SG; }
             s[ORT] = (i ? b.v - v : b.u - u) / SG;
-            if (std::fabs(s[ORT]) > 12) return 0;
+            if (std::fabs(s[ORT]) > (onsel ? 60 : 12)) return 0;
         }
     }
     if (m < 6) return 0;
+    if (onsel) {                                         // ters uzaklık = 1/ortalama, geniş payla
+        double *s = &B[size_t(m * G)]; const double SR = .25; V3 n = (X - ilk->p) * (-1 / (uz * uz * uz)); const size_t k = size_t(ilk - &kl_[0]);
+        const double nn[3] = {n.x / SR, n.y / SR, n.z / SR};
+        for (int j = 0; j < 3; j++) { A[m][j] = nn[j]; s[11 + 6 * k + size_t(j)] = -nn[j]; }
+        s[ORT] = (1 / double(derinlik_) - 1 / double(uz)) / SR; m++;
+    }
     for (int c = 0; c < 3; c++) {                        // Householder: noktaya bağlı kısmı ilk 3 satıra topla
         double nr = 0; for (int i = c; i < m; i++) nr += A[i][c] * A[i][c];
         nr = std::sqrt(nr); if (nr < 1e-9) return 0;
-        double w[2 * (KLON + 2)], al = A[c][c] > 0 ? -nr : nr, w2 = 0; for (int i = c; i < m; i++) { w[i] = A[i][c] - (i == c ? al : 0); w2 += w[i] * w[i]; }
+        double w[2 * (KLON + 2) + 1], al = A[c][c] > 0 ? -nr : nr, w2 = 0; for (int i = c; i < m; i++) { w[i] = A[i][c] - (i == c ? al : 0); w2 += w[i] * w[i]; }
         if (w2 < 1e-20) continue;
         for (int j = c; j < 3; j++) { double s = 0; for (int i = c; i < m; i++) s += w[i] * A[i][j]; s *= 2 / w2; for (int i = c; i < m; i++) A[i][j] -= s * w[i]; }
         double s[ORT + 1] = {}; for (int i = c; i < m; i++) { const double *q = &B[size_t(i * G)]; for (int j = 0; j < G; j++) s[j] += w[i] * q[j]; }
@@ -291,7 +310,7 @@ int KonumMotoru::noktaSatir(Nokta &o, bool haritaya, Satirlar &cikti) {
     const int sut = 8 + 6 * int(kl_.size()), e = m - 3;
     // Uyum sınaması: kalan hata, beklenen belirsizliğe göre çok büyükse nokta yanlıştır (kayan gölge, el, yanlış eşleşme)
     {
-        static thread_local std::vector<double> T; T.assign(size_t(e * sut), 0); double S[2 * (KLON + 2)][2 * (KLON + 2)], y[2 * (KLON + 2)], ki = 0;
+        static thread_local std::vector<double> T; T.assign(size_t(e * sut), 0); double S[2 * (KLON + 2) + 1][2 * (KLON + 2) + 1], y[2 * (KLON + 2) + 1], ki = 0;
         for (int i = 0; i < e; i++) for (int k = 0; k < sut; k++) { double x = B[size_t((i + 3) * G + k)]; if (x != 0) { const double *s = &P(ix(k), 0); double *d = &T[size_t(i * sut)]; for (int j = 0; j < 8; j++) d[j] += x * s[15 + j]; for (int j = 8; j < sut; j++) d[j] += x * s[TABAN + j - 8]; } }
         for (int i = 0; i < e; i++) for (int j = 0; j <= i; j++) { double s = i == j; for (int k = 0; k < sut; k++) s += T[size_t(i * sut + k)] * B[size_t((j + 3) * G + k)]; S[i][j] = s; }
         for (int i = 0; i < e; i++) {
@@ -557,14 +576,22 @@ KonumDurum KonumMotoru::kare(const uint8_t *y, int satir, int64_t ns, const floa
     float px = paralaks(); double gecen = kl_.empty() ? 0 : double(t_ - kl_[0].ns) * 1e-9;
     if (px >= 0 && px < 3 && gecen > .35) {
         if (boy(w_) < .15f) hizSifir(.03);
-        if (kareNo_ % 6 == 0) boyunSabit(.006 + double(px * derinlik_ / float(f_)) * 1.5);
+        if (kareNo_ % 6 == 0 && boyunSabit(.006 + double(px * derinlik_ / float(f_)) * 1.5)) duzNs_ = t_;
     }
+    if (hIz >= 4 || st.n > 8) duzNs_ = t_;
+    // Görüntü izlendiği hâlde düzeltmede kullanılamıyorsa bekleme: eldeki bütün izleri kullan. Yoksa sensör tek başına sürüklenir
+    if (t_ - duzNs_ > 300000000 && kl_.size() > 4) {
+        for (Nokta &o : no_) if (o.yer < 0 && o.b.size() >= 4) noktaSatir(o, false, st);
+        if (st.n > 8) duzNs_ = t_;
+    }
+    int enEski = 0; for (const Nokta &o : no_) enEski += o.yer < 0 && !o.b.empty() && !kl_.empty() && o.b[0].no == kl_[0].no;
     // 4) Pencere: baş az oynadıysa sondan bir önceki yeri, oynadıysa en eskisini bırak
     if (kl_.size() > size_t(KLON)) {
         const int s1 = kl_[kl_.size() - 2].no, s2 = kl_[kl_.size() - 3].no;
         for (const Nokta &o : no_) { const Bakis *a = nullptr, *b = nullptr; for (const Bakis &z : o.b) { if (z.no == s1) a = &z; if (z.no == s2) b = &z; } if (a && b) { ak += std::hypot(a->u - b->u, a->v - b->v); akN++; } }
         V3 dp = kl_[kl_.size() - 2].p - kl_[kl_.size() - 3].p; float don = std::fabs((tersi(kl_[kl_.size() - 2].q) * kl_[kl_.size() - 3].q).w);
         bool az = akN > 3 ? ak / float(akN) < ESIK : boy(dp) < .015f && don > .99985f;
+        if (az && enEski < 8 && hIz < 8) az = false;     // en eski anı artık kimse görmüyor: tutmanın yararı yok
         if (az) { duzeltCok(st); klonSil(int(kl_.size()) - 2); }
         else {
             const int en = kl_[0].no; for (Nokta &o : no_) if (o.yer < 0 && !o.b.empty() && o.b[0].no == en) { if (!noktaSatir(o, false, st)) o.kayip++; o.b.clear(); }

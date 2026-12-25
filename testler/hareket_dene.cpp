@@ -41,6 +41,12 @@ int main(int n, char **a) {
         if (!bek.empty() && t > bek[0].t + .06) {        // kare 60 ms sonra işlenmiş olur
             Kare z = std::move(bek[0]); bek.erase(bek.begin()); if (z.t > KESIK) continue;
             if (KARTON) karton(z.y);
+            static int kn = 0; if (kn++ % int(env("ATLA", 1))) continue;          // loş ışık: seyrek kare
+            if (double g = env("GURULTU", 0)) { static unsigned r = 1; for (uint8_t &p : z.y) { r = r * 1664525u + 1013904223u; float u = float(r >> 16) / 65536 + float((r >> 4) & 65535) / 65536 - 1; p = uint8_t(sikistir(float(p) * .6f + u * float(g) * 2.4f, 0, 255)); } }
+            if (double g = env("OIS", 0)) {                                       // titreşim önleyici mercek görüntüyü kaydırıyor
+                float sx = float(g * std::sin(z.t * 8.2)), sy = float(g * std::sin(z.t * 6.1 + 1)); std::vector<uint8_t> e = z.y;
+                for (int j = 0; j < 480; j++) for (int i = 0; i < 640; i++) { float x = sikistir(float(i) + sx, 0, 638), y = sikistir(float(j) + sy, 0, 478); int X = int(x), Y = int(y); float a = x - float(X), b = y - float(Y); const uint8_t *q = &e[size_t(Y * 640 + X)]; z.y[size_t(j * 640 + i)] = uint8_t((q[0] * (1 - a) + q[1] * a) * (1 - b) + (q[640] * (1 - a) + q[641] * a) * b); }
+            }
             z.t += SAAT;
             Hareket::An an{kafa.hamYon(ns(z.t)), kafa.yonZamanda(ns(z.t)), kafa.gozTelefon(), kafa.sapma()};
             if (float d = h.kare(z.y.data(), 640, ns(z.t), k, an, nullptr, 0)) kafa.yawKaydir(d);

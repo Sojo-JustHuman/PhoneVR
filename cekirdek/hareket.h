@@ -5,6 +5,7 @@
 #include "konum.h"
 #include "olcum.h"
 #include <mutex>
+#include <string>
 
 class Hareket {
   public:
@@ -22,6 +23,7 @@ class Hareket {
     void uyumVer(const Uyum &u) { uy_ = u; }                // denemeler için: ölçmeden ver
     // Sorun arama kaydı: yalnız sayılar (sensör değerleri, nokta koordinatları, bulunan yer). GÖRÜNTÜ İÇERMEZ
     std::vector<uint8_t> kayit();
+    void telefonBilgi(const std::string &s) { std::lock_guard<std::mutex> l(k_); bilgi_ = s; }
     bool bozukVar() { std::lock_guard<std::mutex> l(k_); bool b = bozukYeni_; bozukYeni_ = false; return b; }
     float uzaklik() { std::lock_guard<std::mutex> l(k_); return boy(son_); }
 
@@ -47,6 +49,7 @@ class Hareket {
     int atla_ = 0; bool hafifti_ = false;
     UyumOlcer uo_; Uyum uy_; bool uoBasladi_ = false;
     bool bozukYeni_ = false, donus_ = false; float sakin_ = 0; int dur_ = 0; V3 aOrt_; float aVar_ = 1, wBuy_ = 1;
+    std::string bilgi_;
     std::vector<uint8_t> kay_[2]; int64_t kayBas_ = 0;      // iki parça: hep en son 45-90 saniye
     template <class T> void yaz(const T &v) { const uint8_t *p = reinterpret_cast<const uint8_t *>(&v); kay_[1].insert(kay_[1].end(), p, p + sizeof v); }
     void kayitBasla(char tur, int64_t ns);

@@ -61,7 +61,9 @@ final class Kamera {
     private CameraCaptureSession oturum;
     private boolean odakSabit, odakSabitlenir;
     private volatile float net;                        // telefonun bulduğu netlik (1/metre)
-    private int netBekle;
+    private int netBekle, sonucNo;
+    private String ozet = "";
+    private volatile long saatFark;
     private int aci = 90;
     private long poz = 10_000_000L, satirNs = 20_000_000L;    // pozlama ve ilk-son satır arası (telefon bildirirse güncellenir)
     private CameraDevice cihaz;
@@ -107,6 +109,12 @@ final class Kamera {
                 if (x > EN * 0.4f && x < EN * 1.6f) odak = x;
             }
             Log.i("Avuc", "kamera " + id + " aci " + d + " odak " + odak + " saat " + ayniSaat);
+            // Kayda yazılacak: model ve kamera özellikleri (kişiye ait bir şey yok)
+            ozet = android.os.Build.MODEL + " api" + android.os.Build.VERSION.SDK_INT + " kamera " + id + "/" + cm.getCameraIdList().length + " aci " + d + " saat " + s + " odak " + odak
+                    + " mm " + java.util.Arrays.toString(f) + " boyut " + b + " ois " + java.util.Arrays.toString(o.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION))
+                    + " eis " + java.util.Arrays.toString(o.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)) + " duzey " + o.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)
+                    + " dizi " + o.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+            Kopru.telefonBilgi(ozet);
             okuyucu = ImageReader.newInstance(EN, BOY, ImageFormat.YUV_420_888, 3);
             okuyucu.setOnImageAvailableListener(this::kareGeldi, h);
             final CameraCharacteristics oz = o;
@@ -159,6 +167,7 @@ final class Kamera {
             // Telefonlar kamerayı iki ayrı saatten biriyle damgalar ve hangisi olduğunu her zaman doğru söylemez.
             // Söylenene değil, damganın gerçekten "az önce" olduğu saate inan
             long simdi = SystemClock.elapsedRealtimeNanos(), mono = System.nanoTime();
+            saatFark = simdi - ns;
             boolean a = simdi - ns >= 0 && simdi - ns < 1_000_000_000L, b = mono - ns >= 0 && mono - ns < 1_000_000_000L;
             if (b && (!a || !ayniSaat)) ns += simdi - mono;
             else if (!a) ns = simdi - 50_000_000L;       // ikisi de değil: varış anından tahmin (kalanını uyum ölçümü bulur)
@@ -179,6 +188,10 @@ final class Kamera {
         @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r, TotalCaptureResult c) {
             Long p = c.get(CaptureResult.SENSOR_EXPOSURE_TIME), z = c.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW);
             if (p != null && p > 0 && p < 100_000_000L) poz = p;
+            if (++sonucNo % 150 == 5) Kopru.telefonBilgi(ozet + " | sonuc: ois " + c.get(CaptureResult.LENS_OPTICAL_STABILIZATION_MODE)
+                    + " eis " + c.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE) + " af " + c.get(CaptureResult.CONTROL_AF_MODE) + "/" + c.get(CaptureResult.CONTROL_AF_STATE)
+                    + " net " + c.get(CaptureResult.LENS_FOCUS_DISTANCE) + " poz " + poz + " satir " + satirNs + " kare " + c.get(CaptureResult.SENSOR_FRAME_DURATION)
+                    + " kirpma " + c.get(CaptureResult.SCALER_CROP_REGION) + " odakmm " + c.get(CaptureResult.LENS_FOCAL_LENGTH) + " saatfark " + saatFark);
             Float n = c.get(CaptureResult.LENS_FOCUS_DISTANCE);
             Integer d = c.get(CaptureResult.CONTROL_AF_STATE);
             if (n != null && n > 0 && d != null && d == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED) net = n;

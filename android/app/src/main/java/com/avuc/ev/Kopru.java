@@ -20,6 +20,7 @@ final class Kopru {
     static native void elBitti();
     static native void konumKaresi(ByteBuffer y, int en, int boy, int satir, float odak, int sensorAcisi, float satirSn, long ns);
     static native boolean konumAcik();
+    static native void telefonBilgi(String s);
     static native byte[] kayitAl();                  // saklanacak sorun arama kaydı ya da null
     private Kopru() {}
 }
