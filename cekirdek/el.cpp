@@ -1,4 +1,5 @@
 #include "el.h"
+#include "el_iskelet.h"
 #include <algorithm>
 
 namespace {
@@ -12,7 +13,7 @@ float acisi(float x0, float y0, float x1, float y1) {       // bilekten orta par
 
 ElMotoru::Takip::Takip() {
     for (Suzgec &s : yon) s = {1.6f, 7};
-    for (Suzgec &s : derin) s = {1.2f, 14};
+    for (Suzgec &s : bicim) s = {1.6f, 16};
 }
 
 ElMotoru::ElMotoru() {
@@ -156,24 +157,41 @@ void ElMotoru::eklemIsle(const float *e, float varlik, float sag, const float *w
     for (size_t i = 0; i < sira_ && !at; i++) at = std::hypot(t_[i].b.x - b.x, t_[i].b.y - b.y) < .25f * b.boy;
     if (at) { birak(sira_); return; }
 
-    // Uzaklık: gerçek boyu bilinen elin görüntüde ne kadar büyük olduğundan (en küçük kareler)
-    float A[3][4] = {};
-    for (int i = 0; i < 21; i++)
-        for (int j = 0; j < 2; j++) {
-            float r = (el.px[i][j] - (j ? k_.boy : k_.en) / 2.f) / k_.odak;
-            float q[4] = {j ? 0.f : 1.f, j ? 1.f : 0.f, -r, r * P[i].z - (j ? P[i].y : P[i].x)};
-            for (int m = 0; m < 3; m++) for (int n = 0; n < 4; n++) A[m][n] += q[m] * q[n];
-        }
-    for (int i = 0; i < 3; i++)
-        for (int m = 0; m < 3; m++) if (m != i) {
-            float f = A[m][i] / A[i][i];
-            for (int n = i; n < 4; n++) A[m][n] -= f * A[i][n];
-        }
-    float hamZ = sikistir(A[2][3] / A[2][2], .10f, 1.2f), z = t.uzak(hamZ, dt);
+    // Uzaklık ve biçim birlikte: kemik boyları sabit bir el, görüntüdeki noktalara oturtulur.
+    // Eksenler buradan sonra x sağ, y yukarı, -z ileri.
+    float rx[21], ry[21];
+    V3 bic[21], T;
     for (int i = 0; i < 21; i++) {
-        float x = t.yon[i * 2]((el.px[i][0] - k_.en / 2.f) / k_.odak, dt), y = t.yon[i * 2 + 1]((el.px[i][1] - k_.boy / 2.f) / k_.odak, dt);
-        float Z = std::max(z + t.derin[i](P[i].z, dt), .05f);
-        el.p[i] = {x * Z, -y * Z, -Z};
+        rx[i] = (el.px[i][0] - k_.en / 2.f) / k_.odak; ry[i] = -(el.px[i][1] - k_.boy / 2.f) / k_.odak;
+        bic[i] = {P[i].x, -P[i].y, -P[i].z};
+    }
+    for (int tur = 0; tur < 3; tur++) {
+        float A[3][4] = {};
+        for (int i = 0; i < 21; i++)
+            for (int j = 0; j < 2; j++) {
+                float r = j ? ry[i] : rx[i], q[4] = {j ? 0.f : 1.f, j ? 1.f : 0.f, r, -(j ? bic[i].y : bic[i].x) - r * bic[i].z};
+                for (int m = 0; m < 3; m++) for (int n = 0; n < 4; n++) A[m][n] += q[m] * q[n];
+            }
+        for (int i = 0; i < 3; i++)
+            for (int m = 0; m < 3; m++) if (m != i) {
+                float f = A[m][i] / A[i][i];
+                for (int n = i; n < 4; n++) A[m][n] -= f * A[i][n];
+            }
+        T = {A[0][3] / A[0][0], A[1][3] / A[1][1], -sikistir(-A[2][3] / A[2][2], .10f, 1.5f)};
+        if (tur == 2) break;
+        V3 G[21];
+        for (int i = 0; i < 21; i++) { float z = std::min(T.z + bic[i].z, -.05f); G[i] = {-rx[i] * z, -ry[i] * z, z}; }
+        ElPoz o;
+        elKur(G, t.sag, o);
+        for (int i = 0; i < 21; i++) bic[i] = V3{t.sag ? o.p[i].x : -o.p[i].x, o.p[i].y, o.p[i].z} - T;
+    }
+    V3 orta;
+    for (int i : {0, 5, 9, 13, 17}) orta = orta + (bic[i] + T) * .2f;
+    float hamZ = std::max(-orta.z, .08f), z = t.uzak(hamZ, dt);
+    float yx = t.yon[0](orta.x / hamZ, dt), yy = t.yon[1](orta.y / hamZ, dt);
+    for (int i = 0; i < 21; i++) {
+        V3 q = bic[i] + T - orta;
+        el.p[i] = V3{yx * z, yy * z, -z} + V3{t.bicim[i * 3](q.x, dt), t.bicim[i * 3 + 1](q.y, dt), t.bicim[i * 3 + 2](q.z, dt)};
     }
 
     // İşaret noktası: avucun sert kısmının ortalaması (parmak birleşince az oynar, titremesi az)

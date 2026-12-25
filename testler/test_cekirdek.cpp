@@ -1,5 +1,6 @@
 // Çekirdeğin ekransız denenebilen kısımları. Derlemede her seferinde çalışır.
 #include "../cekirdek/el.h"
+#include "../cekirdek/el_iskelet.h"
 #include "../cekirdek/gozluk.h"
 #include "../cekirdek/kafa.h"
 #include <cstdio>
@@ -88,7 +89,7 @@ int main() {
         std::vector<uint8_t> y(640 * 480, 90), c(320 * 240, 128);
         ElMotoru m; std::vector<float> g(224 * 224 * 3), kutu(2016 * 18), puan(2016, -9);
         V3 el[21], yer{.10f, -.05f, -.45f};
-        for (int i = 0; i < 21; i++) { int f = (i - 1) / 4, j = (i - 1) % 4; el[i] = i ? V3{-.04f + .02f * f, -.01f + .025f * j, .004f * f} : V3{0, -.09f, 0}; }
+        for (int i = 0; i < 21; i++) { V3 k = EL_KEMIK[i] - EL_KEMIK[9]; el[i] = {k.z, -k.y, k.x}; }     // parmaklar yukari
         auto pik = [&](V3 p, float &x, float &q) { x = W / 2 + p.x / -p.z * F; q = H / 2 - p.y / -p.z * F; };
         float bx, by, ox, oy, mx, my; pik(yer, mx, my); pik(yer + el[0], bx, by); pik(yer + el[9], ox, oy);
         int capa = 24 * 24 * 2 + (int(my / 640 * 12 + 80.f / 640 * 12) * 12 + int(mx / 640 * 12)) * 6; puan[capa] = 5;
@@ -100,8 +101,8 @@ int main() {
             m.kare({y.data(), c.data(), c.data(), 640, 480, 640, 320, 1, false, F, t += 33000000}); int is;
             while (m.isVar(is, g.data())) {
                 if (is == AVUC_BUL) { m.sonuc(kutu.data(), puan.data(), nullptr, nullptr); continue; }
-                float bol[3]; m.bolge(bol); float e[63], d[63], v = .99f, sg = .9f;      // aci 0: el dik
-                for (int i = 0; i < 21; i++) { float x, q; pik(yer + el[i], x, q); e[i * 3] = (x - bol[0]) / bol[2] * 224 + 112; e[i * 3 + 1] = (q - bol[1]) / bol[2] * 224 + 112; e[i * 3 + 2] = 0; d[i * 3] = el[i].x; d[i * 3 + 1] = -el[i].y; d[i * 3 + 2] = -el[i].z; }
+                float bol[4]; m.bolge(bol); float bc = std::cos(bol[3]), bs = std::sin(bol[3]); float e[63], d[63], v = .99f, sg = .9f;      // aci 0: el dik
+                for (int i = 0; i < 21; i++) { float x, q; pik(yer + el[i], x, q); { float X = x - bol[0], Y = q - bol[1]; e[i * 3] = (X * bc + Y * bs) / bol[2] * 224 + 112; e[i * 3 + 1] = (-X * bs + Y * bc) / bol[2] * 224 + 112; } e[i * 3 + 2] = 0; d[i * 3] = el[i].x * bc - el[i].y * bs; d[i * 3 + 1] = -el[i].x * bs - el[i].y * bc; d[i * 3 + 2] = -el[i].z; }
                 m.sonuc(e, &v, &sg, d);
             }
             if (!m.eller().empty()) son = m.eller()[0].p[9] - el[9];
@@ -114,15 +115,25 @@ int main() {
             m.kare({y.data(), c.data(), c.data(), 640, 480, 640, 320, 1, false, F, t += 33000000}); int is; bool yanlis = kare >= 15 && kare < 30;
             while (m.isVar(is, g.data())) {
                 if (is == AVUC_BUL) { m.sonuc(kutu.data(), puan.data(), nullptr, nullptr); continue; }
-                float bol[3]; m.bolge(bol); float e[63], d[63], v = .99f, sg = yanlis ? .05f : .95f;
+                float bol[4]; m.bolge(bol); float bc = std::cos(bol[3]), bs = std::sin(bol[3]); float e[63], d[63], v = .99f, sg = yanlis ? .05f : .95f;
                 V3 nn = birim(capraz(el[5] - el[0], el[17] - el[0]));
-                for (int i = 0; i < 21; i++) { float x, q; V3 r = el[i]; if (i) r = r + nn * (.012f * ((i - 1) % 4)); pik(yer + el[i], x, q); e[i * 3] = (x - bol[0]) / bol[2] * 224 + 112; e[i * 3 + 1] = (q - bol[1]) / bol[2] * 224 + 112; e[i * 3 + 2] = 0; d[i * 3] = r.x; d[i * 3 + 1] = -r.y; d[i * 3 + 2] = yanlis ? r.z : -r.z; }
+                for (int i = 0; i < 21; i++) { float x, q; V3 r = el[i]; if (i) r = r + nn * (.012f * ((i - 1) % 4)); pik(yer + el[i], x, q); { float X = x - bol[0], Y = q - bol[1]; e[i * 3] = (X * bc + Y * bs) / bol[2] * 224 + 112; e[i * 3 + 1] = (-X * bs + Y * bc) / bol[2] * 224 + 112; } e[i * 3 + 2] = 0; d[i * 3] = r.x * bc - r.y * bs; d[i * 3 + 1] = -r.x * bs - r.y * bc; d[i * 3 + 2] = yanlis ? r.z : -r.z; }
                 m.sonuc(e, &v, &sg, d);
             }
             if (m.eller().empty()) hepSag = false; else { hepSag &= m.eller()[0].sag; if (kare > 12) enTers = std::fmin(enTers, kivrim(m.eller()[0])); }
         }
         DENE(hepSag && enTers > .015f, "avuc/ters karisikliginda el dogru kaldi (en az kivrim %.1f cm)", enTers * 100);
         DENE(boy(son - yer) < .01f, "elin 3B yeri hatasi: %.1f mm", boy(son - yer) * 1000);
+    }
+    {   // Parmak boyu uzakliktan bagimsiz mi: ayni noktalar yanlis derinlikle (0.6x - 1.6x) verilse de
+        float en = 0;
+        for (float o : {.6f, 1.f, 1.6f}) for (bool sag : {true, false}) {
+            V3 g[21]; ElPoz p;
+            for (int i = 0; i < 21; i++) { V3 k = EL_KEMIK[i] * o; g[i] = {sag ? k.x : -k.x, k.y, k.z * 1.4f - .4f}; }
+            elKur(g, sag, p);
+            for (int k : {1, 5, 9, 13, 17}) for (int i = 0; i < 3; i++) en = std::fmax(en, std::fabs(boy(p.p[k + i + 1] - p.p[k + i]) / boy(EL_KEMIK[k + i + 1] - EL_KEMIK[k + i]) - 1));
+        }
+        DENE(en < .001f, "parmak boyu her uzaklikta ayni (en cok %%%.2f fark)", en * 100);
     }
     printf(hata ? "\n%d HATA\n" : "\nHepsi tamam\n", hata);
     return hata != 0;

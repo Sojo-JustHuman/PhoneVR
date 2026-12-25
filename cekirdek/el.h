@@ -41,7 +41,7 @@ class ElMotoru {
     // AVUC_BUL: a = 2016x18 kutular, b = 2016 puanlar
     // EKLEM:    a = 63 eklem, b = varlık, c = sağ/sol, d = 63 dünya eklemi
     void sonuc(const float *a, const float *b, const float *c, const float *d);
-    void bolge(float o[3]) const { const Bolge &b = t_[sira_].b; o[0] = b.x; o[1] = b.y; o[2] = b.boy; }   // denemeler için
+    void bolge(float o[4]) const { const Bolge &b = t_[sira_].b; o[0] = b.x; o[1] = b.y; o[2] = b.boy; o[3] = b.aci; }   // denemeler için
     const std::vector<El> &eller() const { return cikti_; }
 
   private:
@@ -50,7 +50,7 @@ class ElMotoru {
         Bolge b;
         float taraf = 0;                // + sağ, - sol: biriken kanıt (kare sayısı gibi)
         bool sag = true;
-        Suzgec yon[42], uzak{1.0f, 8}, uzakIsaret{.35f, 1.5f}, derin[21];
+        Suzgec yon[2], uzak{1.0f, 8}, uzakIsaret{.35f, 1.5f}, bicim[63];
         bool tutuyor = false;
         int64_t ns = 0;
         Takip();

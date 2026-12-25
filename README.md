@@ -2,7 +2,7 @@
 
 Telefonu karton bir gözlüğe takınca açılan, açık kaynak bir VR evi. Hedef: pahalı bir başlık alamayanların da kendi evi, elleri ve oyunları olan bir VR sistemi kullanabilmesi.
 
-**Durum:** v0.3. Ev, kafa takibi, mercek ayarı ve kamerayla eller telefonda çalışır. Bilgisayar bağlantısı henüz yok.
+**Durum:** v0.4. Ev, kafa takibi, mercek ayarı ve kamerayla eller telefonda çalışır. Bilgisayar bağlantısı henüz yok.
 
 **Gizlilik:** Kamera yalnızca elleri bulmak için kullanılır. Uygulamanın internet izni yoktur, görüntü kaydedilmez.
 
@@ -37,5 +37,7 @@ GitHub'a her gönderimde APK kendiliğinden derlenir ve **Releases** sayfasında
 `android/app/gelistirme.jks` herkese açık bir deneme anahtarıdır. Uygulama geniş kitleye duyurulmadan önce gizli bir anahtara geçilmelidir.
 
 El modelleri (`varliklar/*.tflite`): Google MediaPipe Hands, Apache 2.0.
+
+El biçimi (`araclar/kaynak/el.glb`): WebXR Input Profiles, MIT (`notlar/el-modeli-MIT.txt`).
 
 Yazı tipi: Fira Sans (SIL Open Font License, `notlar/FiraSans-OFL.txt`).
