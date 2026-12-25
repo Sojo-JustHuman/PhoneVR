@@ -406,7 +406,7 @@ struct Ev::Ic {
         char uzakYazi[96]; snprintf(uzakYazi, sizeof uzakYazi, "Açık. Başın başlangıçtan %d cm uzakta", int(hareket.uzaklik() * 100 + .5f));
         yazi(hh == TelefonOlcumu::UYUM ? "Hazırlanıyor, başını yavaşça sağa sola çevir" : kamera != CALISIYOR && !acik ? "Kamera gerekli" : !acik ? (hKayit == 3 ? "Bu telefonda uygun çıkmadı, tekrar denemek için seç" : "Kapalı. Seçince telefonun ölçülür ve açılır")
              : oda == TelefonOlcumu::KARANLIK ? "Oda çok karanlık, ışığı aç" : oda == TelefonOlcumu::BOS ? "Karşın boş, eşyaların olduğu yöne bak"
-             : hareket.durum() != KONUM_IYI ? "Yerini arıyor, bir saniye kıpırdamadan dur" : uzakYazi, -.6025f, -.298f, .044f, SOLUK);
+             : hareket.durum() != KONUM_IYI ? "Yerini arıyor, başını bir saniye sabit tut" : uzakYazi, -.6025f, -.298f, .044f, SOLUK);
         if (kamera == CALISIYOR || acik) { kutu(.69f, -.256f, .1f, .052f, .026f, acik ? VURGU : rk(0x1b2522)); kutu(.69f + (acik ? .024f : -.024f), -.256f, .04f, .04f, .02f, YAZI); }
         const char *ip = eller[0].gorunur > .3f || eller[1].gorunur > .3f ? "Düğmeyi göster, baş ve işaret parmağını birleştir"
                        : kamera == CALISIYOR ? "Ellerini öne uzat ya da düğmeye bakıp bekle"
@@ -414,10 +414,10 @@ struct Ev::Ic {
         yazi(ip, 0, -.418f, .044f, SOLUK, 1);
     }
     void olcumSayfasi() {
-        TelefonOlcumu::Sebep oda; float il; bool uy; hareket.olcum([&](TelefonOlcumu &o) { uy = o.hal() == TelefonOlcumu::UYUM; oda = o.odaKotu(); il = o.ilerleme(); return 0; });
+        TelefonOlcumu::Sebep oda; float il; bool uy, bek; hareket.olcum([&](TelefonOlcumu &o) { bek = o.hal() == TelefonOlcumu::OLC && o.bekliyor(); uy = o.hal() == TelefonOlcumu::UYUM; oda = o.odaKotu(); il = o.ilerleme(); return 0; });
         if (denemeSayfa >= 0) il = denemeIler;
         yazi("Telefonun ölçülüyor", 0, .25f, .1f, YAZI, 1);
-        yazi(oda == TelefonOlcumu::KARANLIK ? "Oda çok karanlık. Işığı açarsan devam edeceğim" : oda == TelefonOlcumu::BOS ? "Karşın boş. Eşyaların olduğu yöne bak" : uy ? "Yerinde dur, başını yavaşça sağa sola çevir" : "Birkaç saniye bekle", 0, .1f, .058f, oda ? VURGU : SOLUK, 1);
+        yazi(oda == TelefonOlcumu::KARANLIK ? "Oda çok karanlık. Işığı açarsan devam edeceğim" : oda == TelefonOlcumu::BOS ? "Karşın boş. Eşyaların olduğu yöne bak" : uy ? "Yerinde dur, başını yavaşça sağa sola çevir" : bek ? "Şimdi başını sabit tut" : "Birkaç saniye bekle", 0, .1f, .058f, oda ? VURGU : SOLUK, 1);
         kutu(0, -.05f, 1.2f, .036f, .018f, rk(0x111a18));
         float e = 1.2f * sikistir(il, .03f, 1); kutu(-.6f + e / 2, -.05f, e, .036f, .018f, VURGU);
         dugme(VAZGEC, 0, -.32f, .6f, .14f); yazi("Vazgeç", 0, -.32f, .058f, YAZI, 1);
@@ -433,9 +433,10 @@ struct Ev::Ic {
         if (s == TelefonOlcumu::BOS) { a = "Sorun telefonda değil: karşında tanınacak eşya yok."; c = "Şimdilik 3DoF ile devam. Eşyalara bakıp yeniden deneyebilirsin."; }
         if (s == TelefonOlcumu::DONMEDI) a = "Başını çevirmediğin için kamera ölçülemedi.";
         if (s == TelefonOlcumu::UYMADI) a = "Kamera ile hareket sensörü birbirini tutmadı.";
+        if (s == TelefonOlcumu::DURMADI) a = "Hareketin başlangıcını yakalayamadım.";
         if (s == TelefonOlcumu::TUTMADI) { b = "Odada hareket kapatıldı"; a = "Başının yerini üç kez kaybettim."; }
         yazi(b, 0, .26f, .092f, YAZI, 1); yazi(a, 0, .1f, .062f, VURGU, 1); yazi(c, 0, .0f, .05f, SOLUK, 1);
-        if (s == TelefonOlcumu::TUTMADI || s == TelefonOlcumu::UYMADI) yazi("Kayıt, telefonun İndirilenler klasörüne yazıldı.", 0, -.09f, .046f, SOLUK, 1);
+        if (s != TelefonOlcumu::KAMERA) yazi("Kayıt, telefonun İndirilenler klasörüne yazıldı.", 0, -.09f, .046f, SOLUK, 1);
         dugme(TAMAM, 0, -.28f, .7f, .17f); yazi("Tamam", 0, -.28f, .068f, YAZI, 1);
     }
     std::vector<uint8_t> kayitCikan; float kayitMesaj = 0;
@@ -456,7 +457,7 @@ struct Ev::Ic {
         }
         if (sayfa == OLCUM && h == TelefonOlcumu::ACIK) { sayfa = ANA; hTaban = tb; hKayit = hafif ? 2 : 1; { std::lock_guard<std::mutex> l(kilit); kafa.ortala(); } hareket.ortala(); govdeVar = false; sakla(); }
         bool boz = hareket.bozukVar();
-        if (boz || (h == TelefonOlcumu::OLMADI && sayfa != SONUC && s == TelefonOlcumu::UYMADI)) kayitSakla();
+        if (boz || (h == TelefonOlcumu::OLMADI && sayfa != SONUC && s != TelefonOlcumu::KAMERA)) kayitSakla();
         if (h == TelefonOlcumu::OLMADI && sayfa != SONUC) { sayfa = SONUC; if (s == TelefonOlcumu::YAVAS || s == TelefonOlcumu::SENSOR) { hKayit = 3; sakla(); } }
         if (h == TelefonOlcumu::ACIK && hafif && hKayit == 1) hKayit = 2;       // bu oturumda hafife indi (dosyaya yazmadan)
     }

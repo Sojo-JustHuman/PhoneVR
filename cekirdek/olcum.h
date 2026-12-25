@@ -8,7 +8,7 @@
 class TelefonOlcumu {
   public:
     enum Hal { KAPALI, TABAN_OLC, UYUM, OLC, ACIK, OLMADI };
-    enum Sebep { YOK, YAVAS, ISINDI, KAMERA, SENSOR, KARANLIK, BOS, DONMEDI, UYMADI, TUTMADI };
+    enum Sebep { YOK, YAVAS, ISINDI, KAMERA, SENSOR, KARANLIK, BOS, DONMEDI, UYMADI, TUTMADI, DURMADI };
     void basla() { hal_ = TABAN_OLC; sebep_ = YOK; hafif_ = sessiz_ = false; uyumTekrar_ = 0; sifirla(); }
     void ac(bool hafif, float taban) { hal_ = UYUM; sessiz_ = true; hafif_ = hafif; taban_ = taban; sebep_ = YOK; uyumTekrar_ = 0; sifirla(); top_ = 0; }   // daha önce ölçülmüş: yalnız uyum
     void kapat() { hal_ = KAPALI; sebep_ = YOK; }
@@ -17,6 +17,8 @@ class TelefonOlcumu {
     // Konum motoru bir kare işledi
     void konum(float ms, bool kayip, float parlaklik, int aday) { say_++; ms_ += ms; kayip_ += kayip; par_ += (parlaklik - par_) * .1f; aday_ += (float(aday) - aday_) * .1f; }
     void sensor() { sen_++; }
+    // Kamera bir kare verdi. calisiyor: motor çalışıyor (değilse kişinin durmasını bekliyor: bu telefonun yavaşlığı değildir)
+    void kareGeldi(bool calisiyor) { gelen_++; if (!calisiyor) bekleyen_++; bekliyor_ = !calisiyor; }
     void uyumIlerleme(float i) { uyumIler_ = i; }
     bool uyumBitti(bool iyi) {                            // true: baştan ölçülsün
         if (hal_ != UYUM) return false;
@@ -43,7 +45,8 @@ class TelefonOlcumu {
         } else if (hal_ == UYUM) {
             if (!sessiz_ && top_ > 75) olmadi(DONMEDI);
         } else if (hal_ == OLC) {
-            if (sure_ < 1.5f) { kare_ = say_ = kayip_ = 0; ms_ = 0; return; }
+            if (sure_ < 1.5f) { kare_ = say_ = kayip_ = gelen_ = bekleyen_ = 0; ms_ = 0; if (!bekliyor_ || top_ <= 40) return; }
+            if (bekliyor_) { float t = top_; sifirla(); top_ = t; if (top_ > 40) olmadi(DURMADI); return; }
             float g = sure_ - 1.5f;
             if (g < 5) return;
             if (odaKotu() && top_ < 22) { sure_ = 1.5f; return; }      // odayı düzeltmesi için bekle
@@ -59,6 +62,7 @@ class TelefonOlcumu {
     }
     Hal hal() const { return hal_; }
     Sebep sebep() const { return sebep_; }
+    bool bekliyor() const { return bekliyor_; }
     bool sessiz() const { return sessiz_; }
     bool kamerayiSabitle() const { return istek() || hal_ == UYUM; }
     bool istek() const { return hal_ == OLC || hal_ == ACIK; }    // konum motoru çalışsın mı
@@ -69,14 +73,17 @@ class TelefonOlcumu {
 
   private:
     bool iyi(float g, float akici, float pay) const {
-        float c = kare_ / g, k = float(say_) / g, ms = say_ ? ms_ / float(say_) : 99;
-        return c >= std::fmin(taban_ * akici, akici > .8f ? 55.f : 45.f) && k >= (hafif_ ? 11 : 21) * pay && ms <= (hafif_ ? 45 : 24) / pay;
+        float c = kare_ / g, ms = say_ ? ms_ / float(say_) : 0;
+        // Kamera kaç kare verdiyse (loş ışıkta kendisi yavaşlar) onların çoğu işlenebiliyor mu?
+        const int is = gelen_ - bekleyen_; const bool yetis = is < 20 || float(say_) * (hafif_ ? 2.f : 1.f) >= float(is) * .7f * pay;
+        return c >= std::fmin(taban_ * akici, akici > .8f ? 55.f : 45.f) && yetis && ms <= (hafif_ ? 45 : 24) / pay;
     }
     void olmadi(Sebep s) { hal_ = OLMADI; sebep_ = s; bozuk_ = 0; }
-    void sifirla() { sure_ = 0; kare_ = 0; sen_ = say_ = kayip_ = 0; ms_ = 0; kotu_ = 0; if (hal_ == TABAN_OLC) top_ = 0; }
+    void sifirla() { sure_ = 0; kare_ = 0; sen_ = say_ = kayip_ = gelen_ = bekleyen_ = 0; ms_ = 0; kotu_ = 0; if (hal_ == TABAN_OLC) top_ = 0; }
     Hal hal_ = KAPALI; Sebep sebep_ = YOK;
     bool hafif_ = false, kam_ = false, sessiz_ = false;
     float uyumIler_ = 0; int uyumTekrar_ = 0, bozuk_ = 0, dilim_ = 0;
     float sure_ = 0, top_ = 0, kare_ = 0, taban_ = 60, ms_ = 0, par_ = 60, aday_ = 40;
+    bool bekliyor_ = false; int gelen_ = 0, bekleyen_ = 0;
     int say_ = 0, kayip_ = 0, sen_ = 0, kotu_ = 0;
 };

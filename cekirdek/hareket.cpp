@@ -3,6 +3,7 @@
 namespace {
 const V3 GOZ{0, .01f, .075f};           // telefonun ortasından iki gözün ortasına (göz eksenlerinde)
 const int64_t OGREN = 900000000;
+const float SAKIN_A = .45f, SAKIN_W = .38f;     // (m/sn2)^2 ve rad/sn
 const V3 BOYUN{0, .075f, -.08f};        // boyundan göze (evdeki boyun modeliyle aynı)
 float sapmaAcisi(Q d) { return 2 * std::atan2(d.w < 0 ? -d.y : d.y, std::fabs(d.w)); }
 }
@@ -30,7 +31,7 @@ void Hareket::jiroskop(V3 w, int64_t ns) {
     if (!ivmeVar_) return;
     Imu i{w, sonIvme_, ns};
     if (gecmis_.empty()) aOrt_ = i.a;
-    float a = .025f; aOrt_ = aOrt_ + (i.a - aOrt_) * a; V3 e = i.a - aOrt_; aVar_ += (std::fmin(nokta(e, e), .6f) - aVar_) * a; wBuy_ += (boy(w - bg_) - wBuy_) * a;
+    float a = .025f; aOrt_ = aOrt_ + (i.a - aOrt_) * a; V3 e = i.a - aOrt_; aVar_ += (std::fmin(nokta(e, e), 2.f) - aVar_) * a; wBuy_ += (boy(w - bg_) - wBuy_) * a;
     if (olc_.kamerayiSabitle()) {
         kuyruk_.push_back(i); if (kuyruk_.size() > 400) kuyruk_.erase(kuyruk_.begin(), kuyruk_.begin() + 200);
         kayitBasla('I', ns); yaz(w); yaz(i.a);
@@ -71,21 +72,23 @@ float Hareket::kare(const uint8_t *y, int satir, int64_t ns0, const KonumAyar &a
         if (uy_.aci != ayar.aci) a.kamera = kameraYonu(uy_.aci);
         if (uy_.kapaliSay) a.kapali = uy_.kapali;
     }
-    if (!m_.calisiyor()) {                               // hareket ederken başlarsa hızı bilemez ve sürüklenir: bir an durmasını bekle
+    if (!m_.calisiyor()) {
+        // Hareket ederken başlarsa hızı bilemez ve sürüklenebilir: sakin bir an bekle. Eller titrer, gözlük sallanır:
+        // aranan heykel gibi durmak değil, başı ya da gövdeyi hareket ettirmemek. 4 saniyede bulunmazsa yine de başla.
         std::lock_guard<std::mutex> l(k_);
-        dur_ = aVar_ < .06f && wBuy_ < .22f ? dur_ + 1 : 0;
-        if (dur_ < 8) { durum_ = KONUM_KAYIP; return 0; }
-        dur_ = 0; basNs_ = ns;
-    }
-    if (!m_.calisiyor() || hafif != hafifti_) {
-        V3 yer = m_.calisiyor() ? m_.yer() : V3{};
-        m_ = KonumMotoru(); m_.baslat(a, an.ham, an.sapma, ns, yer); hafifti_ = hafif;
-    }
+        if (!bekNs_) bekNs_ = ns;
+        dur_ = aVar_ < SAKIN_A && wBuy_ < SAKIN_W ? dur_ + 1 : 0;
+        olc_.kareGeldi(false);
+        if (dur_ < 5 && ns - bekNs_ < 4000000000LL) { durum_ = KONUM_KAYIP; kayitBasla('W', ns); yaz(aVar_); yaz(wBuy_); return 0; }
+        zorla_ = dur_ < 5; dur_ = 0; basNs_ = ns; bekNs_ = 0;
+    } else { std::lock_guard<std::mutex> l(k_); olc_.kareGeldi(true); }
+    if (!m_.calisiyor()) { m_ = KonumMotoru(); m_.baslat(a, an.ham, an.sapma, ns, {}); hafifti_ = hafif; }
+    if (hafif != hafifti_) { hafifti_ = hafif; m_.hedefKoy(a.hedef); }
     for (const Imu &i : al_) m_.sensor(i.w, i.a, i.ns);
     bool ogren = ns - basNs_ < OGREN;                    // ilk saniye: sensörün kendi hatasını öğrenir, kıpırdarsa baştan
     if (ogren) {
         std::lock_guard<std::mutex> l(k_);
-        if (aVar_ > .10f || wBuy_ > .30f) { m_ = KonumMotoru(); durum_ = KONUM_KAYIP; return 0; }
+        if (!zorla_ && (aVar_ > SAKIN_A * 1.6f || wBuy_ > SAKIN_W * 1.6f)) { m_ = KonumMotoru(); durum_ = KONUM_KAYIP; return 0; }
     }
     if (hafif && (++atla_ & 1)) return 0;               // hafif ayar: iki karede bir
     KonumDurum d = m_.kare(y, satir, ns, mk, mkN);

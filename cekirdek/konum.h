@@ -36,6 +36,7 @@ class KonumMotoru {
   public:
     void baslat(const KonumAyar &, Q govde, V3 jirSapma, int64_t ns, V3 yer = {});
     bool calisiyor() const { return basladi_; }
+    void hedefKoy(int n) { a_.hedef = n; }      // çalışırken nokta sayısını değiştir (yeniden başlatmadan)
     // Aynı iş parçacığından, zaman sırasıyla. Kareden önce o ana kadarki sensör değerleri verilmiş olmalı
     void sensor(V3 jir, V3 ivme, int64_t ns);
     // maske: bakılmayacak daireler (eller) x,y,yarıçap (piksel)

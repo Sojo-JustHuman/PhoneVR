@@ -39,7 +39,7 @@ class Hareket {
     std::vector<Imu> kuyruk_, gecmis_;  // motora gidecekler; son saniye
     std::vector<Imu> al_;
     V3 sonIvme_; bool ivmeVar_ = false;
-    Hal canli_; V3 bg_, ba_; int64_t yayinNs_ = 0, basNs_ = 0;
+    Hal canli_; V3 bg_, ba_; int64_t yayinNs_ = 0, basNs_ = 0, bekNs_ = 0; bool zorla_ = false;
     KonumDurum durum_ = KONUM_YOK;
     Q gt_; float yaw_ = 0; V3 sifir_; bool ortala_ = true, var_ = false;
     V3 fark_, son_; float farkSn_ = .1f;

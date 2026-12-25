@@ -1,5 +1,5 @@
 // Konum motoru için sahte telefon kaydı üretir: bilinen bir baş hareketi, evin odası kamerayla çekilmiş gibi, gürültülü sensörler.
-// konum_cek <çıktı> <senaryo 0..4> [sn] [tohum: 0 değilse telefonun hataları rastgele]   -> kayıt: Baslik, sonra 'I'/'K' parçaları
+// konum_cek <çıktı> <senaryo 0..5> [sn] [tohum: 0 değilse telefonun hataları rastgele]   -> kayıt: Baslik, sonra 'I'/'K' parçaları
 #include "../cekirdek/ev.h"
 #include "../cekirdek/konum.h"
 #include <EGL/egl.h>
@@ -28,6 +28,16 @@ static void yol(double td, V3 &p, Q &q) {
     if (S == 2) { float w = s * .5f; p.x += a * .8f * std::sin(w); p.z += a * .6f * (1 - std::cos(w)); p.y += a * .02f * std::sin(s * 11); yaw += a * .5f * std::sin(w * 1.3f); }   // adım atma
     if (S == 3) { yaw += a * 1.3f * std::sin(s * .8f); pit += a * .3f * std::sin(s * .5f); p.x += a * .08f * std::sin(yaw); p.z += .08f * (1 - std::cos(yaw)); }                    // etrafa bakma
     if (S == 4) { yaw += a * .6f * std::sin(s * 3.2f); p.x += a * .12f * std::sin(s * 2.6f); p.z += a * .08f * std::sin(s * 3.4f); pit += a * .15f * std::sin(s * 2.7f); }          // hızlı
+    if (S == 5) {   // gerçek kullanım: gözlük elde. 3 sn bekle, başını çevir (uyum), dur, eğil, çömel, yürü, bak
+        t = float(td); auto ara = [&](float b, float e) { return yumusak((t - b) / .8f) - yumusak((t - e) / .8f); };
+        p = {0, 1.5f, 0}; yaw = pit = rol = 0;
+        yaw += .55f * ara(3, 12) * std::sin((t - 3) * 1.5f); p.x += .08f * std::sin(yaw); p.z += .08f * (1 - std::cos(yaw));
+        p.x += .28f * (ara(17, 19.5f) - ara(20.5f, 23)); rol -= .15f * (ara(17, 19.5f) - ara(20.5f, 23));
+        p.y -= .5f * ara(25, 28); p.z -= .45f * ara(30, 34); yaw += .5f * ara(35, 38) * std::sin((t - 35) * 2);
+        // elde tutma: yavaş salınım ve titreme
+        p = p + V3{.006f * std::sin(t * 2.1f) + .00016f * std::sin(t * 51), .004f * std::sin(t * 2.9f + 1) + .00020f * std::sin(t * 57 + 2), .007f * std::sin(t * 1.7f + 2) + .00014f * std::sin(t * 46 + 1)};
+        yaw += .018f * std::sin(t * 1.9f) + .0011f * std::sin(t * 53); pit += .014f * std::sin(t * 2.4f + 1) + .0013f * std::sin(t * 49); rol += .010f * std::sin(t * 1.3f);
+    }
     q = donusten({0, yaw, 0}) * donusten({pit, 0, 0}) * donusten({0, 0, rol});
 }
 static const float SQ = .70710678f;
