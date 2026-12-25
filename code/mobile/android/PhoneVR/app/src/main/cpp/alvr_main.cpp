@@ -111,6 +111,23 @@ AlvrFov getFov(CardboardEye eye) {
     return fov;
 }
 
+// PhoneVR Hands: SteamVR'dan ekranın gösterdiğinden daha geniş bir görüntü istiyoruz.
+// Fazlalık normalde görünmez; kafa hızlı dönünce zaman bükme bu payı kullanır.
+const float OVERSCAN = 1.4f;   // FOV tanjantı çarpanı
+
+AlvrFov widenFov(AlvrFov fov) {
+    fov.left = atanf(tanf(fov.left) * OVERSCAN);
+    fov.right = atanf(tanf(fov.right) * OVERSCAN);
+    fov.up = atanf(tanf(fov.up) * OVERSCAN);
+    fov.down = atanf(tanf(fov.down) * OVERSCAN);
+    return fov;
+}
+
+// Kafa yönü en fazla bu kadar ileriye tahmin edilir. ALVR ortalama gecikmenin tamamını
+// (sınırsız) ister; gecikme yüksekken hızlı dönüşte tahmin çok ileri savrulur ve görüntü
+// yanlış yöne çizilir. Kalan farkı zaman bükme kapatıyor.
+const uint64_t MAX_HEAD_PREDICTION_NS = 60'000'000;
+
 AlvrPose getPose(uint64_t timestampNs) {
     AlvrPose pose = {};
 
@@ -128,7 +145,9 @@ void updateViewConfigs(uint64_t targetTimestampNs = 0) {
     if (!targetTimestampNs)
         targetTimestampNs = GetBootTimeNano() + alvr_get_head_prediction_offset_ns();
 
-    AlvrPose headPose = getPose(targetTimestampNs);
+    uint64_t poseTimestampNs =
+        std::min<uint64_t>(targetTimestampNs, GetBootTimeNano() + MAX_HEAD_PREDICTION_NS);
+    AlvrPose headPose = getPose(poseTimestampNs);
 
     CTX.deviceMotion.device_id = HEAD_ID;
     CTX.deviceMotion.pose = headPose;
@@ -137,12 +156,14 @@ void updateViewConfigs(uint64_t targetTimestampNs = 0) {
 
     CTX.viewParams[kLeft].pose = headPose;
     offsetPosWithQuat(headPose.orientation, headToEye, CTX.viewParams[kLeft].pose.position);
-    CTX.viewParams[kLeft].fov = CTX.fovArr[kLeft];
+    CTX.viewParams[kLeft].fov =
+        CTX.timewarp.ready() ? widenFov(CTX.fovArr[kLeft]) : CTX.fovArr[kLeft];
 
     headToEye[0] = CTX.eyeOffsets[kRight];
     CTX.viewParams[kRight].pose = headPose;
     offsetPosWithQuat(headPose.orientation, headToEye, CTX.viewParams[kRight].pose.position);
-    CTX.viewParams[kRight].fov = CTX.fovArr[kRight];
+    CTX.viewParams[kRight].fov =
+        CTX.timewarp.ready() ? widenFov(CTX.fovArr[kRight]) : CTX.fovArr[kRight];
 }
 
 void inputThread() {
@@ -464,7 +485,7 @@ extern "C" JNIEXPORT void JNICALL Java_viritualisres_phonevr_ALVRActivity_render
                 alvr_start_stream_opengl(render_config);
 
                 CTX.hasStreamFrame = false;
-                if (!CTX.timewarp.start(config.view_width, config.view_height))
+                if (!CTX.timewarp.start(CTX.screenWidth / 2, CTX.screenHeight))
                     error("Timewarp could not start, showing frames without reprojection");
 
                 info("ALVR Poll Event: ALVR_EVENT_STREAMING_STARTED, opengl stream started and "

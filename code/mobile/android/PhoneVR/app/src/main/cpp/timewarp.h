@@ -7,7 +7,10 @@
 // yansıtıyoruz. Her çıkış pikseli için:
 //   1. Şu anki göz uzayında bakış yönü d_simdi (o pikselin FOV'daki yeri)
 //   2. Bu yönü karenin çizildiği göz uzayına çevir: d_kare = R_kare^-1 * R_simdi * d_simdi
-//   3. d_kare'yi karenin FOV'una yansıt ve oradan oku. Kare dışına düşerse siyah.
+//   3. d_kare'yi karenin FOV'una yansıt ve oradan oku. Kare dışına düşerse kenar
+//      uzatılıp karartılır.
+// Kareler ekrandan daha geniş bir FOV ile istenir (bkz. OVERSCAN, alvr_main.cpp); bu pay
+// hızlı dönüşlerde boşluğa bakmayı geciktirir.
 // Sadece dönüşü düzeltir (telefon zaten sadece dönüş takip ediyor), bu da en çok
 // hissedilen gecikmeyi ortadan kaldırır.
 
@@ -31,7 +34,8 @@ class Timewarp {
         width_ = height_ = 0;
     }
 
-    // Akış başladığında, akış görüntüsü boyutunda iki hedef doku oluşturur.
+    // Akış başladığında iki hedef doku oluşturur. Boyut EKRANIN göz başına boyutu olmalı:
+    // akış boyutu (örn. 2144x2144) ekrandan çok büyük olabilir ve GPU'yu boşuna yorar.
     bool start(uint32_t width, uint32_t height) {
         if (program_ == 0 && !buildProgram())
             return false;
@@ -183,11 +187,11 @@ void main() {
     vec2 t = f.xy / -f.z;
     vec2 st = vec2((t.x - frameTan.x) / (frameTan.y - frameTan.x),
                    (t.y - frameTan.z) / (frameTan.w - frameTan.z));
-    if (any(lessThan(st, vec2(0.0))) || any(greaterThan(st, vec2(1.0)))) {
-        color = vec4(0.0, 0.0, 0.0, 1.0);
-        return;
-    }
-    color = texture(tex, st);
+    // Kare dışına taşan yerler: simsiyah boşluk yerine kenarı uzatıp yumuşakça karart.
+    vec2 inside = clamp(st, vec2(0.002), vec2(0.998));
+    float outside = length(st - inside);
+    float fade = 1.0 - smoothstep(0.0, 0.35, outside);
+    color = vec4(texture(tex, inside).rgb * fade, 1.0);
 }
 )";
         GLuint vs = compile(GL_VERTEX_SHADER, VS);
