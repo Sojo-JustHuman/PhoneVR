@@ -1,4 +1,5 @@
 // Çekirdeğin ekransız denenebilen kısımları. Derlemede her seferinde çalışır.
+#include "../cekirdek/el.h"
 #include "../cekirdek/gozluk.h"
 #include "../cekirdek/kafa.h"
 #include <cstdio>
@@ -74,6 +75,39 @@ int main() {
             if (d < en) { en = d; u = v[i + 2]; w = v[i + 3]; }
         }
         DENE(std::fabs(u - L.sol / (L.sol + L.sag)) < .03f && std::fabs(w - .5f) < .03f, "mercek merkezi goruntunun ortasinda");
+    }
+    {   // Kafa gecmisi: 100 ms onceki yon hatirlaniyor mu
+        Sahte s; s.sapma = {}; Q e = ypr(0, 0, 0);
+        for (int i = 0; i < 10; i++) s.adim(e, e, dt);
+        for (int i = 1; i <= 100; i++) { Q n = ypr(90 * R * i * dt, 0, 0); s.adim(e, n, dt); e = n; }
+        float a = aci(dondur(s.k.yonZamanda(s.t - 100000000), {0, 0, -1}), dondur(ypr(90 * R * .4f, 0, 0), {0, 0, -1}));
+        DENE(a < 1, "100 ms onceki kafa yonu hatasi: %.2f derece", a);
+    }
+    {   // El: bilinen yerdeki sahte elin 3B konumu geri bulunuyor mu
+        const float W = 640, H = 480, F = 480;
+        std::vector<uint8_t> y(640 * 480, 90), c(320 * 240, 128);
+        ElMotoru m; std::vector<float> g(224 * 224 * 3), kutu(2016 * 18), puan(2016, -9);
+        V3 el[21], yer{.10f, -.05f, -.45f};
+        for (int i = 0; i < 21; i++) { int f = (i - 1) / 4, j = (i - 1) % 4; el[i] = i ? V3{-.04f + .02f * f, -.01f + .025f * j, .004f * f} : V3{0, -.09f, 0}; }
+        auto pik = [&](V3 p, float &x, float &q) { x = W / 2 + p.x / -p.z * F; q = H / 2 - p.y / -p.z * F; };
+        float bx, by, ox, oy, mx, my; pik(yer, mx, my); pik(yer + el[0], bx, by); pik(yer + el[9], ox, oy);
+        int capa = 24 * 24 * 2 + (int(my / 640 * 12 + 80.f / 640 * 12) * 12 + int(mx / 640 * 12)) * 6; puan[capa] = 5;
+        float cx = (int(mx / 640 * 12) + .5f) / 12, cy = (int(my / 640 * 12 + 1.5f) + .5f) / 12; float *k = &kutu[capa * 18];
+        auto ko = [&](int i, float x, float q) { k[i] = (x / 640 - cx) * 192; k[i + 1] = ((q + 80) / 640 - cy) * 192; };
+        ko(0, mx, my); k[2] = k[3] = 80.f / 640 * 192; ko(4, bx, by); ko(8, ox, oy);
+        int64_t t = 1; V3 son;
+        for (int kare = 0; kare < 40; kare++) {
+            m.kare({y.data(), c.data(), c.data(), 640, 480, 640, 320, 1, false, F, t += 33000000}); int is;
+            while (m.isVar(is, g.data())) {
+                if (is == AVUC_BUL) { m.sonuc(kutu.data(), puan.data(), nullptr, nullptr); continue; }
+                float bol[3]; m.bolge(bol); float e[63], d[63], v = .99f, sg = .9f;      // aci 0: el dik
+                for (int i = 0; i < 21; i++) { float x, q; pik(yer + el[i], x, q); e[i * 3] = (x - bol[0]) / bol[2] * 224 + 112; e[i * 3 + 1] = (q - bol[1]) / bol[2] * 224 + 112; e[i * 3 + 2] = 0; d[i * 3] = el[i].x; d[i * 3 + 1] = -el[i].y; d[i * 3 + 2] = -el[i].z; }
+                m.sonuc(e, &v, &sg, d);
+            }
+            if (!m.eller().empty()) son = m.eller()[0].p[9] - el[9];
+        }
+        DENE(m.eller().size() == 1 && m.eller()[0].sag, "sahte el bulundu ve sag el");
+        DENE(boy(son - yer) < .01f, "elin 3B yeri hatasi: %.1f mm", boy(son - yer) * 1000);
     }
     printf(hata ? "\n%d HATA\n" : "\nHepsi tamam\n", hata);
     return hata != 0;

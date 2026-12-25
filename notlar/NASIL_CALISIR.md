@@ -6,4 +6,8 @@
 
 **Işık (`araclar/pisir.cpp`)** Odanın her noktasına düşen ışık bilgisayarda bir kez hesaplanıp resme yazılır. Pencere, lamba ve şömine ayrı renk kanallarında durduğu için telefon bunları ucuza karıştırıp gündüzü geceye çevirebilir.
 
+**Eller (`el.cpp`)** İki küçük yapay zekâ modeli çalışır: biri görüntüde avucu arar, öbürü bulunan elin 21 eklemini çıkarır. El bir kez bulununca arama durur, bir sonraki karede aynı yere bakılır. Uzaklık, boyu bilinen elin görüntüde ne kadar büyük göründüğünden hesaplanır. Kare çekildiği andaki kafa yönü hatırlandığı için kafan dönse de el dünyada yerinde kalır. Telefon yavaş kalırsa hafif modele kendiliğinden geçer.
+
+**İşaret ışını** Omuzdan elin köküne doğru çizilir, böylece parmaklar birleşirken işaret kaymaz.
+
 **Bakarak seçme (`ev.cpp`)** Bakışın panele değdiği yer hesaplanır. Bir düğmede 1,1 saniye kalırsa seçilir. Ekrana dokunmak ya da kumandada A'ya basmak beklemeden seçer.

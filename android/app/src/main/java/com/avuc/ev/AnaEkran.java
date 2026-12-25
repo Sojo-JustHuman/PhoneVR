@@ -1,6 +1,8 @@
 package com.avuc.ev;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.view.KeyEvent;
@@ -12,6 +14,8 @@ public final class AnaEkran extends Activity {
     private GLSurfaceView yuzey;
     private Sensorler sensorler;
     private Ekran ekran;
+    private Kamera kamera;
+    private boolean onde;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -28,9 +32,20 @@ public final class AnaEkran extends Activity {
         ekran = new Ekran(this);
         yuzey = ekran.kur();
         setContentView(yuzey);
+        kamera = new Kamera(this, new Eller(getApplicationContext().getAssets()));
+        if (!izinli()) {
+            Kopru.kameraDurumu(1);
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, 1);
+        }
     }
-    @Override protected void onResume() { super.onResume(); if (yuzey != null) { yuzey.onResume(); sensorler.ac(); } }
-    @Override protected void onPause() { if (yuzey != null) { sensorler.kapat(); yuzey.onPause(); } super.onPause(); }
+    private boolean izinli() { return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED; }
+    @Override public void onRequestPermissionsResult(int k, String[] a, int[] s) { if (onde && izinli()) kamera.ac(); }
+    @Override protected void onResume() {
+        super.onResume();
+        onde = true;
+        if (yuzey != null) { yuzey.onResume(); sensorler.ac(); if (izinli()) kamera.ac(); }
+    }
+    @Override protected void onPause() { onde = false; if (yuzey != null) { kamera.kapat(); sensorler.kapat(); yuzey.onPause(); } super.onPause(); }
     @Override public void onWindowFocusChanged(boolean o) { super.onWindowFocusChanged(o); if (o && ekran != null) ekran.cubuklariGizle(); }
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (yuzey != null && e.getAction() == MotionEvent.ACTION_DOWN) Kopru.sec();

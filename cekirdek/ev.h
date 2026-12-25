@@ -1,5 +1,6 @@
 // Avuç'un evi. Platform (Android, ileride başka bir sistem) yalnızca bu sınıfla konuşur.
 #pragma once
+#include "el.h"
 #include "gozluk.h"
 #include "kafa.h"
 #include <memory>
@@ -22,6 +23,15 @@ class Ev {
     void ekran(const EkranBilgisi &);
     void jiroskop(V3 w, int64_t ns);
     void ivme(V3 a, int64_t ns);
+    // Eller. Kamera iş parçacığından çağrılır: kare -> (is -> sonuc)* -> bitti
+    enum KameraDurumu { KAMERA_YOK, IZIN_YOK, CALISIYOR };
+    void kameraDurumu(KameraDurumu);
+    void elKaresi(KameraKaresi);
+    bool elIsi(int &model, float *giris);
+    void elSonucu(const float *a, const float *b, const float *c, const float *d);
+    void elBitti();
+    void elleriKoy(const std::vector<El> &, int64_t ns);   // elBitti bunu kullanır; denemeler de
+
     void sec();                                       // ekrana dokunma / kumanda tuşu: beklemeden seç
     void ciz(double saniye, int saat, int dakika);
 

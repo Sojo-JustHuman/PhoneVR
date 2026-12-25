@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hiçbir izin istemez: internet, kamera, konum yok. -->
+<!-- Tek izin kamera: elleri görmek için. İnternet izni yok, yani görüntü telefondan çıkamaz. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application android:label="@string/ad" android:icon="@mipmap/simge" android:theme="@style/Tema" android:allowBackup="true">
         <activity android:name=".AnaEkran" android:exported="true" android:screenOrientation="landscape" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">

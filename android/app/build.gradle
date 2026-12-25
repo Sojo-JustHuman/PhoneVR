@@ -1,4 +1,5 @@
-// Dış kütüphane yok: yalnızca Android'in kendi temel parçaları kullanılır.
+// Tek dış kütüphane TensorFlow Lite (açık kaynak): el modellerini çalıştırır.
+// Yalnızca Eller.java onu tanır; değiştirmek gerekirse başka yere dokunulmaz.
 plugins { id 'com.android.application' version '8.7.3' }
 
 android {
@@ -9,7 +10,7 @@ android {
         minSdk 24
         targetSdk 35
         versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
-        versionName '0.1'
+        versionName '0.2'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
         externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON' } }
     }
@@ -22,5 +23,8 @@ android {
     }
     buildTypes { release { signingConfig signingConfigs.gelistirme; minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    androidResources { noCompress 'tflite' }
     lint { checkReleaseBuilds false }
 }
+
+dependencies { implementation 'org.tensorflow:tensorflow-lite:2.16.1' }

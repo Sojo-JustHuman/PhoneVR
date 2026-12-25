@@ -1,5 +1,5 @@
 // Evi ekransız çizip dosyaya yazar: telefona gitmeden önce görüntüyü görmek için.
-// goruntu <çıktı.ham> <en> <boy> <saat> <yaw> <pitch> [bakma süresi sn]
+// goruntu <çıktı.ham> <en> <boy> <saat> <yaw> <pitch> [bakma süresi sn] [el dosyası: satır başına sag tutma x0 y0 z0 ...]
 #include "../cekirdek/ev.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -29,7 +29,18 @@ int main(int n, char **a) {
     e.yonuSabitle(donusten({0, float(atof(a[5])) * -R, 0}) * donusten({float(atof(a[6])) * R, 0, 0}));
     double z = 5; int s = atoi(a[4]);
     e.ciz(z, s, 24); e.ciz(z, s, 24);
-    for (float q = 0; q < sure; q += .09f) e.ciz(z += .09, s, 24);
+    std::vector<El> el;
+    if (n > 8) {
+        std::ifstream h(a[8]); El q; float sg;
+        while (h >> sg >> q.tutma) { q.sag = sg > .5f; q.tutuyor = q.tutma > .95f; for (V3 &v : q.p) h >> v.x >> v.y >> v.z; el.push_back(q); }
+        e.kameraDurumu(Ev::CALISIYOR);
+    }
+    for (float q = 0; q < sure; q += .03f) {
+        std::vector<El> b = el;
+        for (El &h : b) if (q < sure - .1f && h.tutuyor) { h.tutuyor = false; h.tutma = .3f; }      // en sonda birleştir
+        if (n > 8) e.elleriKoy(b, int64_t(z * 1e9));
+        e.ciz(z += .03, s, 24);
+    }
     std::vector<uint8_t> o(size_t(en) * boy * 4); glReadPixels(0, 0, en, boy, GL_RGBA, GL_UNSIGNED_BYTE, o.data());
     FILE *h = fopen(a[1], "wb"); fwrite(o.data(), 1, o.size(), h); fclose(h);
     if (GLenum q = glGetError()) printf("GL hatasi %x\n", q);

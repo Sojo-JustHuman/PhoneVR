@@ -40,6 +40,9 @@ void KafaTakibi::jiroskop(V3 w, int64_t ns) {
     }
     son_ = w - sapma_;
     q_ = birim(q_ * donusten(son_ * dt));
+    gecmis_[gSira_].ns = ns;
+    gecmis_[gSira_].q = q_;
+    gSira_ = (gSira_ + 1) % GECMIS;
 }
 
 void KafaTakibi::ivme(V3 a, int64_t ns) {
@@ -88,6 +91,17 @@ void KafaTakibi::ortala() {
 }
 
 Q KafaTakibi::yon(float ileriSn) const {
-    Q tahmin = q_ * donusten(son_ * ileriSn);
-    return birim(donusten(V3{0, -onYaw_, 0}) * tahmin * gozdenTelefona());
+    return dunyaya(q_ * donusten(son_ * ileriSn));
+}
+
+Q KafaTakibi::dunyaya(Q t) const { return birim(donusten(V3{0, -onYaw_, 0}) * t * gozdenTelefona()); }
+
+Q KafaTakibi::yonZamanda(int64_t ns) const {
+    Q en = q_;
+    int64_t fark = INT64_MAX;
+    for (const auto &g : gecmis_) {
+        int64_t f = g.ns > ns ? g.ns - ns : ns - g.ns;
+        if (g.ns && f < fark) { fark = f; en = g.q; }
+    }
+    return dunyaya(en);
 }

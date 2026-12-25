@@ -47,3 +47,17 @@ J(ciz)(JNIEnv *, jclass, jdouble sn, jint saat, jint dk) { ev->ciz(sn, saat, dk)
 J(jiroskop)(JNIEnv *, jclass, jfloat x, jfloat y, jfloat z, jlong ns) { ev->jiroskop({x, y, z}, ns); }
 J(ivme)(JNIEnv *, jclass, jfloat x, jfloat y, jfloat z, jlong ns) { ev->ivme({x, y, z}, ns); }
 J(sec)(JNIEnv *, jclass) { ev->sec(); }
+J(kameraDurumu)(JNIEnv *, jclass, jint d) { ev->kameraDurumu(Ev::KameraDurumu(d)); }
+
+template <class T> static T *adres(JNIEnv *e, jobject b) { return static_cast<T *>(e->GetDirectBufferAddress(b)); }
+J(elKaresi)(JNIEnv *e, jclass, jobject y, jobject u, jobject v, jint en, jint boy, jint ys, jint uvs, jint uva, jboolean cevir, jfloat odak, jlong ns) {
+    ev->elKaresi({adres<uint8_t>(e, y), adres<uint8_t>(e, u), adres<uint8_t>(e, v), en, boy, ys, uvs, uva, cevir != 0, odak, ns});
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_avuc_ev_Kopru_elIsi(JNIEnv *e, jclass, jobject g) {
+    int m;
+    return ev->elIsi(m, adres<float>(e, g)) ? m : -1;
+}
+J(elSonucu)(JNIEnv *e, jclass, jint, jobject a, jobject b, jobject c, jobject d) {
+    ev->elSonucu(adres<float>(e, a), adres<float>(e, b), adres<float>(e, c), adres<float>(e, d));
+}
+J(elBitti)(JNIEnv *, jclass) { ev->elBitti(); }

@@ -1,6 +1,7 @@
 package com.avuc.ev;
 
 import android.content.res.AssetManager;
+import java.nio.ByteBuffer;
 
 /** Çekirdeğe (C++) açılan kapı. */
 final class Kopru {
@@ -12,5 +13,10 @@ final class Kopru {
     static native void jiroskop(float x, float y, float z, long ns);
     static native void ivme(float x, float y, float z, long ns);
     static native void sec();
+    static native void kameraDurumu(int d);          // 0 yok, 1 izin yok, 2 çalışıyor
+    static native void elKaresi(ByteBuffer y, ByteBuffer u, ByteBuffer v, int en, int boy, int ySatir, int uvSatir, int uvAdim, boolean cevir, float odak, long ns);
+    static native int elIsi(ByteBuffer giris);       // çalıştırılacak model, iş bittiyse -1
+    static native void elSonucu(int model, ByteBuffer a, ByteBuffer b, ByteBuffer c, ByteBuffer d);
+    static native void elBitti();
     private Kopru() {}
 }

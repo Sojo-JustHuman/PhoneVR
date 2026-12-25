@@ -17,7 +17,7 @@ jobs:
       - name: Çekirdek testleri ve deneme görüntüsü
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q libgles-dev libegl-dev libegl1 libgl1-mesa-dri > /dev/null
-          g++ -std=c++17 -O2 testler/test_cekirdek.cpp cekirdek/kafa.cpp -o /tmp/test && /tmp/test
+          g++ -std=c++17 -O2 testler/test_cekirdek.cpp cekirdek/kafa.cpp cekirdek/el.cpp -o /tmp/test && /tmp/test
           g++ -std=c++17 -O2 testler/goruntu.cpp cekirdek/*.cpp -lEGL -lGLESv2 -pthread -o /tmp/goruntu
           /tmp/goruntu /tmp/o.ham 1200 540 18 0 0 | tee /tmp/g.txt
           ! grep -E "eksik|hatasi|golgelendirici|baglama|kurulamadi" /tmp/g.txt

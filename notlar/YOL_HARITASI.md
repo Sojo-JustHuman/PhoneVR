@@ -1,8 +1,8 @@
 # Yol haritası
 
 - [x] **1. Ev** (telefonda, bilgisayarsız)
-- [ ] **2. Bilgisayarla bağlantı:** kendi görüntü aktarımımız. Telefon geç kalan kareyi atar, hep en yenisini gösterir. Hedef gecikme 100 ms altı
-- [ ] **3. Eller:** el motoru (Python denemesi hazır) eve bağlanır, düğmeye elle basılır
+- [x] **2. Eller:** telefonda, bilgisayarsız
+- [ ] **3. Bilgisayarla bağlantı:** kendi görüntü aktarımımız. Telefon geç kalan kareyi atar, hep en yenisini gösterir. Hedef gecikme 100 ms altı
 - [ ] **4. Kendi VR sistemimiz:** önce OpenXR oyunları (Monado temelli), sonra eski OpenVR oyunları (OpenComposite temelli)
 - [ ] **5. SteamVR:** yalnızca bizde açılmayan oyunlar için yedek
 

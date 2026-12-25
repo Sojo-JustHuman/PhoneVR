@@ -1,0 +1,166 @@
+#include "el.h"
+#include <algorithm>
+
+namespace {
+const float PI = 3.14159265f;
+const size_t EN_COK_EL = 2;
+float acisi(float x0, float y0, float x1, float y1) {       // bilekten orta parmağa giden yön "yukarı" olsun
+    float a = PI / 2 - std::atan2(-(y1 - y0), x1 - x0);
+    return a - 2 * PI * std::floor((a + PI) / (2 * PI));
+}
+}
+
+ElMotoru::Takip::Takip() {
+    for (Suzgec &s : yon) s = {1.6f, 7};
+    for (Suzgec &s : derin) s = {1.2f, 14};
+}
+
+ElMotoru::ElMotoru() {
+    // Avuç modelinin sabit arama noktaları: 24x24 ızgarada 2'şer, 12x12'de 6'şar
+    for (auto [g, n] : {std::pair{24, 2}, {12, 6}})
+        for (int y = 0; y < g; y++) for (int x = 0; x < g; x++) for (int i = 0; i < n; i++)
+            capa_.push_back({(x + .5f) / g, (y + .5f) / g, 0});
+}
+
+void ElMotoru::kare(const KameraKaresi &k) {
+    k_ = k;
+    cikti_.clear();
+    sira_ = 0;
+    sonAvuc_++;
+    // İki el de izleniyorsa arama yapma. Biri varsa ara sıra, hiç yoksa sık ara
+    avucSirasi_ = t_.empty() ? sonAvuc_ >= 3 : t_.size() < EN_COK_EL && sonAvuc_ >= 8;
+}
+
+// Görüntüden döndürülmüş kare bir parçayı RGB float olarak keser
+void ElMotoru::kes(const Bolge &b, int n, float *o) const {
+    float c = std::cos(b.aci) * b.boy / n, s = std::sin(b.aci) * b.boy / n, yari = n / 2.f - .5f;
+    for (int j = 0; j < n; j++)
+        for (int i = 0; i < n; i++, o += 3) {
+            float u = i - yari, v = j - yari, x = b.x + u * c - v * s, y = b.y + u * s + v * c;
+            if (k_.cevir) { x = k_.en - 1 - x; y = k_.boy - 1 - y; }
+            if (x < 0 || y < 0 || x >= k_.en - 1 || y >= k_.boy - 1) { o[0] = o[1] = o[2] = 0; continue; }
+            int X = int(x), Y = int(y);
+            float a = x - X, d = y - Y;
+            const uint8_t *p = k_.y + Y * k_.ySatir + X, *q = p + k_.ySatir;
+            float l = (p[0] * (1 - a) + p[1] * a) * (1 - d) + (q[0] * (1 - a) + q[1] * a) * d;
+            int uv = (Y / 2) * k_.uvSatir + (X / 2) * k_.uvAdim;
+            float U = k_.u[uv] - 128.f, V = k_.v[uv] - 128.f;
+            o[0] = sikistir((l + 1.402f * V) / 255, 0, 1);
+            o[1] = sikistir((l - .344f * U - .714f * V) / 255, 0, 1);
+            o[2] = sikistir((l + 1.772f * U) / 255, 0, 1);
+        }
+}
+
+bool ElMotoru::isVar(int &model, float *giris) {
+    if (avucSirasi_) {
+        model = AVUC_BUL;
+        kes({(k_.en - 1) / 2.f, (k_.boy - 1) / 2.f, float(std::max(k_.en, k_.boy)), 0}, AVUC_GIRIS, giris);
+        return true;
+    }
+    if (sira_ >= t_.size()) return false;
+    model = EKLEM;
+    kes(t_[sira_].b, EKLEM_GIRIS, giris);
+    return true;
+}
+
+void ElMotoru::sonuc(const float *a, const float *b, const float *c, const float *d) {
+    if (avucSirasi_) { avucSirasi_ = false; sonAvuc_ = 0; avucIsle(a, b); }
+    else eklemIsle(a, b[0], c[0], d);
+}
+
+void ElMotoru::avucIsle(const float *kutu, const float *puan) {
+    struct Aday { float p, x, y, w, h, n[4]; };
+    std::vector<Aday> ad;
+    float olc = float(std::max(k_.en, k_.boy)), ox = (k_.en - olc) / 2, oy = (k_.boy - olc) / 2;
+    for (size_t i = 0; i < capa_.size(); i++) {
+        if (puan[i] < 0) continue;                       // sigmoid < 0,5
+        const float *q = kutu + i * 18;
+        auto X = [&](float v) { return (v / AVUC_GIRIS + capa_[i].x) * olc + ox; };
+        auto Y = [&](float v) { return (v / AVUC_GIRIS + capa_[i].y) * olc + oy; };
+        ad.push_back({1 / (1 + std::exp(-puan[i])), X(q[0]), Y(q[1]), q[2] / AVUC_GIRIS * olc, q[3] / AVUC_GIRIS * olc,
+                      {X(q[4]), Y(q[5]), X(q[8]), Y(q[9])}});       // bilek ve orta parmak kökü
+    }
+    std::sort(ad.begin(), ad.end(), [](auto &p, auto &q) { return p.p > q.p; });
+    for (const Aday &e : ad) {
+        if (t_.size() >= EN_COK_EL) break;
+        Takip t;
+        t.b.aci = acisi(e.n[0], e.n[1], e.n[2], e.n[3]);
+        float b = std::max(e.w, e.h);
+        t.b.x = e.x + std::sin(t.b.aci) * b * .5f;        // avuçtan parmaklara doğru kaydır
+        t.b.y = e.y - std::cos(t.b.aci) * b * .5f;
+        t.b.boy = b * 2.6f;
+        bool var = false;                                 // zaten izlenen elin üstündeyse yeni el değildir
+        for (const Takip &o : t_) if (std::hypot(o.b.x - t.b.x, o.b.y - t.b.y) < .45f * std::max(o.b.boy, t.b.boy)) var = true;
+        if (!var) t_.push_back(t);
+    }
+}
+
+void ElMotoru::eklemIsle(const float *e, float varlik, float sag, const float *w) {
+    Takip &t = t_[sira_];
+    if (varlik < .5f) { t_.erase(t_.begin() + long(sira_)); return; }
+    float dt = t.ns ? sikistir((k_.ns - t.ns) * 1e-9f, .001f, .2f) : .033f;
+    t.ns = k_.ns;
+    float c = std::cos(t.b.aci), s = std::sin(t.b.aci), olc = t.b.boy / EKLEM_GIRIS;
+    El el;
+    V3 P[21];
+    for (int i = 0; i < 21; i++) {
+        float u = (e[i * 3] - EKLEM_GIRIS / 2.f) * olc, v = (e[i * 3 + 1] - EKLEM_GIRIS / 2.f) * olc;
+        el.px[i][0] = t.b.x + u * c - v * s;
+        el.px[i][1] = t.b.y + u * s + v * c;
+        P[i] = {w[i * 3] * c - w[i * 3 + 1] * s, w[i * 3] * s + w[i * 3 + 1] * c, w[i * 3 + 2]};
+    }
+
+    // Sonraki karede bakılacak yer: parmak uçları hariç eklemleri saran kare
+    const int cek[] = {0, 1, 2, 3, 5, 6, 9, 10, 13, 14, 17, 18};
+    float mx = ((el.px[5][0] + el.px[13][0]) / 2 + el.px[9][0]) / 2, my = ((el.px[5][1] + el.px[13][1]) / 2 + el.px[9][1]) / 2;
+    Bolge b;
+    b.aci = acisi(el.px[0][0], el.px[0][1], mx, my);
+    float C = std::cos(b.aci), S = std::sin(b.aci), x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    for (int i : cek) {
+        float x = el.px[i][0] * C + el.px[i][1] * S, y = -el.px[i][0] * S + el.px[i][1] * C;
+        x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
+    }
+    float X = (x0 + x1) / 2, h = y1 - y0, Y = (y0 + y1) / 2 - .1f * h;
+    b.x = X * C - Y * S; b.y = X * S + Y * C;
+    b.boy = std::max(x1 - x0, h) * 2.0f;
+    t.b = b;
+    // Merkez görüntüden çıktıysa ya da iki takip aynı ele düştüyse bırak
+    bool birak = b.x < 0 || b.y < 0 || b.x > k_.en || b.y > k_.boy || b.boy < 24;
+    for (size_t i = 0; i < sira_ && !birak; i++) birak = std::hypot(t_[i].b.x - b.x, t_[i].b.y - b.y) < .25f * b.boy;
+    if (birak) { t_.erase(t_.begin() + long(sira_)); return; }
+
+    // Uzaklık: gerçek boyu bilinen elin görüntüde ne kadar büyük olduğundan (en küçük kareler)
+    float A[3][4] = {};
+    for (int i = 0; i < 21; i++)
+        for (int j = 0; j < 2; j++) {
+            float r = (el.px[i][j] - (j ? k_.boy : k_.en) / 2.f) / k_.odak;
+            float q[4] = {j ? 0.f : 1.f, j ? 1.f : 0.f, -r, r * P[i].z - (j ? P[i].y : P[i].x)};
+            for (int m = 0; m < 3; m++) for (int n = 0; n < 4; n++) A[m][n] += q[m] * q[n];
+        }
+    for (int i = 0; i < 3; i++)
+        for (int m = 0; m < 3; m++) if (m != i) {
+            float f = A[m][i] / A[i][i];
+            for (int n = i; n < 4; n++) A[m][n] -= f * A[i][n];
+        }
+    float z = t.uzak(sikistir(A[2][3] / A[2][2], .10f, 1.2f), dt);
+    for (int i = 0; i < 21; i++) {
+        float x = t.yon[i * 2]((el.px[i][0] - k_.en / 2.f) / k_.odak, dt), y = t.yon[i * 2 + 1]((el.px[i][1] - k_.boy / 2.f) / k_.odak, dt);
+        float Z = std::max(z + t.derin[i](P[i].z, dt), .05f);
+        el.p[i] = {x * Z, -y * Z, -Z};
+    }
+
+    // Modelin puanı aynalanmış görüntüde "sol" demektir; ayna olmayan arka kamerada "sağ" olur
+    t.sag += ((sag > .5f ? 1.f : 0.f) - t.sag) / float(++t.n > 15 ? 15 : t.n);
+    el.sag = t.sag > .5f;
+    el.guven = varlik;
+    float d = boy(P[4] - P[8]) / std::max(boy(P[0] - P[9]) / .09f, .5f);      // el boyuna göre
+    el.tutma = sikistir((.060f - d) / (.060f - .026f), 0, 1);
+    if (t.tutuyor ? d > .040f : d < .026f) t.tutuyor = !t.tutuyor;
+    el.tutuyor = t.tutuyor;
+    if (!cikti_.empty() && cikti_[0].sag == el.sag) {                         // ikisi de aynı taraf olamaz
+        bool ikinciSagda = el.p[9].x > cikti_[0].p[9].x;
+        el.sag = ikinciSagda; cikti_[0].sag = !ikinciSagda;
+    }
+    cikti_.push_back(el);
+    sira_++;
+}
