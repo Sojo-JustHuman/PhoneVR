@@ -107,6 +107,21 @@ int main() {
             if (!m.eller().empty()) son = m.eller()[0].p[9] - el[9];
         }
         DENE(m.eller().size() == 1 && m.eller()[0].sag, "sahte el bulundu ve sag el");
+        // Model 15 kare boyunca "bu sol el" derse ve derinligi aynalarsa: el sag kalmali, parmaklar avuca kivrilmali
+        bool hepSag = true; float enTers = 1;
+        auto kivrim = [&](const El &h) { V3 n = birim(capraz(h.p[5] - h.p[0], h.p[17] - h.p[0])) * (h.sag ? 1.f : -1.f); float k = 0; for (int i : {5, 9, 13, 17}) k += nokta(h.p[i + 3] - h.p[i], n) / 4; return k; };
+        for (int kare = 0; kare < 45; kare++) {
+            m.kare({y.data(), c.data(), c.data(), 640, 480, 640, 320, 1, false, F, t += 33000000}); int is; bool yanlis = kare >= 15 && kare < 30;
+            while (m.isVar(is, g.data())) {
+                if (is == AVUC_BUL) { m.sonuc(kutu.data(), puan.data(), nullptr, nullptr); continue; }
+                float bol[3]; m.bolge(bol); float e[63], d[63], v = .99f, sg = yanlis ? .05f : .95f;
+                V3 nn = birim(capraz(el[5] - el[0], el[17] - el[0]));
+                for (int i = 0; i < 21; i++) { float x, q; V3 r = el[i]; if (i) r = r + nn * (.012f * ((i - 1) % 4)); pik(yer + el[i], x, q); e[i * 3] = (x - bol[0]) / bol[2] * 224 + 112; e[i * 3 + 1] = (q - bol[1]) / bol[2] * 224 + 112; e[i * 3 + 2] = 0; d[i * 3] = r.x; d[i * 3 + 1] = -r.y; d[i * 3 + 2] = yanlis ? r.z : -r.z; }
+                m.sonuc(e, &v, &sg, d);
+            }
+            if (m.eller().empty()) hepSag = false; else { hepSag &= m.eller()[0].sag; if (kare > 12) enTers = std::fmin(enTers, kivrim(m.eller()[0])); }
+        }
+        DENE(hepSag && enTers > .015f, "avuc/ters karisikliginda el dogru kaldi (en az kivrim %.1f cm)", enTers * 100);
         DENE(boy(son - yer) < .01f, "elin 3B yeri hatasi: %.1f mm", boy(son - yer) * 1000);
     }
     printf(hata ? "\n%d HATA\n" : "\nHepsi tamam\n", hata);

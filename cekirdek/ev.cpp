@@ -94,13 +94,16 @@ const V3 KAMERA{-.060f, .022f, -.065f};     // arka kameranın iki gözün ortas
 const float EL_BIRAKMA = .25f;              // el görünmez olunca bu kadar daha tutulur (sn)
 
 const char *EL_V = R"(#version 300 es
-layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in float isi;
-uniform mat4 M; uniform vec3 goz; out vec3 vn; out vec3 vg; out float vi;
-void main(){ vn=n; vg=goz-p; vi=isi; gl_Position=M*vec4(p,1.0); })";
+layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in float isi; layout(location=3) in float ic;
+uniform mat4 M; uniform vec3 goz; out vec3 vn; out vec3 vg; out float vi; out float vc;
+void main(){ vn=n; vc=ic; vg=goz-p; vi=isi; gl_Position=M*vec4(p,1.0); })";
 const char *EL_F = R"(#version 300 es
-precision mediump float; in vec3 vn; in vec3 vg; in float vi; out vec4 c; uniform float gorunur;
+precision mediump float; in vec3 vn; in vec3 vg; in float vi; in float vc; out vec4 c; uniform float gorunur;
 void main(){ vec3 n=normalize(vn), g=normalize(vg); float k=1.0-abs(dot(n,g)); k=k*k;
-  vec3 r=mix(vec3(0.62,0.80,0.74),vec3(0.96,1.0,0.97),clamp(0.35+0.5*n.y+k*0.6,0.0,1.0)); r=mix(r,vec3(1.0,0.76,0.36),vi);
+  // avuç içi açık ve sıcak, elin tersi koyu yeşil, tırnaklar beyaz: hangi yüzü gördüğün belli olsun
+  vec3 dis=mix(vec3(0.20,0.46,0.42),vec3(0.62,0.86,0.80),clamp(0.25+0.4*n.y+k*0.7,0.0,1.0));
+  vec3 icr=mix(vec3(0.86,0.72,0.60),vec3(1.0,0.95,0.88),clamp(0.35+0.4*n.y+k*0.6,0.0,1.0));
+  vec3 r=mix(dis,icr,smoothstep(-0.15,0.25,vc)); r=mix(r,vec3(0.94,1.0,0.98),step(1.5,vc)); r=mix(r,vec3(1.0,0.76,0.36),vi);
   float a=(0.50+0.45*k+0.3*vi)*gorunur; a=min(a,1.0); c=vec4(r*a,a); })";
 
 enum Sayfa { ANA, AYAR };
@@ -127,11 +130,13 @@ struct EvEli {
     V3 hedef[21], p[21];
     float tutma = 0; bool tutuyor = false, oncekiTutus = false;
     double sonGorulme = -10; float gorunur = 0;
-    Suzgec yaw{1.4f, 5}, pitch{1.4f, 5};
+    Suzgec yaw{1.2f, 12}, pitch{1.2f, 12};              // ışının tek süzgeci: üst üste süzgeç işareti geciktirir
+    float hy = 0, hp = 0, cy = 0, cp = 0;               // ışının hedef ve çizilen açısı
+    struct { double t = -1; float x = 0, y = 0; } iz[16]; int izN = 0;   // işaretin son yerleri
     bool panelde = false; float bx = 0, by = 0, kx = 0, ky = 0; bool kitli = false, oncekiPanel = false;
     float basiliSure = 0;
 };
-struct ElKose { float p[3], n[3], isi; };
+struct ElKose { float p[3], n[3], isi, ic; };
 const int KENAR = 10, HALKA = 6;
 
 struct Ev::Ic {
@@ -149,6 +154,7 @@ struct Ev::Ic {
     int elSay = 0; float elSn = 0;
     EvEli eller[2];                                     // 0 sol, 1 sağ
     int etkin = 1; double sonElPanel = -10;
+    float govde = 0; bool govdeVar = false;             // gövdenin baktığı yön (başın değil)
     GLuint elP = 0, elVao = 0, elVbo = 0, elIbo = 0; int elIxN = 0;
     std::vector<ElKose> elK;
 
@@ -256,6 +262,7 @@ struct Ev::Ic {
         glGenBuffers(1, &elVbo); glBindBuffer(GL_ARRAY_BUFFER, elVbo);
         glVertexAttribPointer(0, 3, GL_FLOAT, false, sizeof(ElKose), nullptr); glVertexAttribPointer(1, 3, GL_FLOAT, false, sizeof(ElKose), (void *)12);
         glVertexAttribPointer(2, 1, GL_FLOAT, false, sizeof(ElKose), (void *)24);
+        glEnableVertexAttribArray(3); glVertexAttribPointer(3, 1, GL_FLOAT, false, sizeof(ElKose), (void *)28);
         for (int i = 0; i < 3; i++) glEnableVertexAttribArray(i);
         std::vector<uint16_t> ei;                       // tek kapsülün üçgenleri, sırayla kaydırılmış
         for (int c = 0; c < 64; c++) for (int h = 0; h + 1 < HALKA; h++) for (int i = 0; i < KENAR; i++) {
@@ -405,7 +412,7 @@ struct Ev::Ic {
         if (id == ISIK) { onceki = isik; isik = (isik + 1) % 3; gecis = 0; }
         else if (id == GOZLUK) sayfa = AYAR;
         else if (id == GERI) { sayfa = ANA; sakla(); }
-        else if (id == ORTALA) { std::lock_guard<std::mutex> l(kilit); kafa.ortala(); ortalaMesaj = 2; }
+        else if (id == ORTALA) { std::lock_guard<std::mutex> l(kilit); kafa.ortala(); ortalaMesaj = 2; govdeVar = false; }
         else if (id == VARSAYILAN) { g = {}; gozYenile = true; sakla(); }
         else if (id >= AZ0) {
             int i = id % 100; float y = id >= COK0 ? 1.f : -1.f;
@@ -418,10 +425,28 @@ struct Ev::Ic {
     }
 
     // ------------------------------------------------------------ eller
-    static const int EL_KAPSUL = 26;
+    static const int EL_KAPSUL = 31;
+    // Işının çıktığı hayali nokta. Omuzdan çıkarsa paneli göstermek için eli kameranın göremeyeceği kadar
+    // aşağı indirmek gerekir; gözün biraz altı ve arkası, eli hem rahat hem görünür yerde tutar.
+    V3 isinKoku(V3 boyun, int s) const {
+        return boyun + dondur(donusten({0, govde, 0}), {s ? .05f : -.05f, .075f - .09f, -.08f + .12f});
+    }
+    void isinHedefi(EvEli &h, const El &e, V3 yer, double t, V3 boyun) {
+        V3 d = birim(yer - isinKoku(boyun, e.sag));
+        float dt = h.yaw.dolu ? sikistir(float(t - h.sonGorulme), .008f, .2f) : .033f;
+        bool ilk = !h.yaw.dolu;
+        h.hy = h.yaw(std::atan2(d.x, -d.z), dt); h.hp = h.pitch(std::asin(sikistir(d.y, -1, 1)), dt);
+        if (ilk) { h.cy = h.hy; h.cp = h.hp; for (auto &q : h.iz) q.t = -1; }
+    }
     void elleriGuncelle(double t, float dt, V3 boyun, V3 gozler, Q yon) {
         std::vector<El> g; Q y; bool ters = false, yeni = false;
         { std::lock_guard<std::mutex> l(kilit); if (yeniEl) { g = gelen; y = gelenYon; ters = gelenTers; yeni = true; yeniEl = false; } }
+        // Gövde yönü: baş 25 dereceye kadar serbest döner, ötesinde gövde de döner. Baş oynadıkça ışın oynamaz
+        V3 ileri = dondur(yon, {0, 0, -1});
+        float bas = std::atan2(-ileri.x, -ileri.z);
+        if (!govdeVar) { govde = bas; govdeVar = true; }
+        float fark = std::remainder(bas - govde, 6.2831853f), pay = .44f;
+        if (std::fabs(fark) > pay) govde += (fark - (fark > 0 ? pay : -pay)) * (1 - std::exp(-dt / .25f));
         if (yeni) for (const El &e : g) {
             EvEli &h = eller[e.sag];
             V3 kam = ters ? V3{-KAMERA.x, -KAMERA.y, KAMERA.z} : KAMERA;
@@ -430,10 +455,9 @@ struct Ev::Ic {
                 for (int i = 0; i < 21; i++) h.p[i] = h.hedef[i];
                 h.yaw.dolu = h.pitch.dolu = false; h.oncekiTutus = e.tutuyor;
             }
+            isinHedefi(h, e, boyun + dondur(y, V3{0, .075f, -.08f} + kam + (e.isaret.z < 0 ? e.isaret : (e.p[0] + e.p[5] + e.p[9] + e.p[13] + e.p[17]) * .2f)), t, boyun);
             h.sonGorulme = t; h.tutma = e.tutma; h.tutuyor = e.tutuyor;
         }
-        V3 ileri = dondur(yon, {0, 0, -1});
-        float govde = std::atan2(-ileri.x, -ileri.z);
         for (int s = 0; s < 2; s++) {
             EvEli &h = eller[s];
             bool var = t - h.sonGorulme < EL_BIRAKMA;
@@ -443,15 +467,15 @@ struct Ev::Ic {
             for (int i = 0; i < 21; i++) h.p[i] = h.p[i] + (h.hedef[i] - h.p[i]) * a;
             h.panelde = false;
             if (!var) { h.kitli = false; continue; }
-            // Işın omuzdan elin köküne doğru: parmaklar birleşirken yön oynamaz
-            V3 omuz = gozler + dondur(donusten({0, govde, 0}), {s ? .17f : -.17f, -.24f, .10f});
-            V3 d = birim((h.p[5] + h.p[9]) * .5f - omuz);
-            float yw = h.yaw(std::atan2(d.x, -d.z), dt), pt = h.pitch(std::asin(sikistir(d.y, -1, 1)), dt);
-            d = {std::sin(yw) * std::cos(pt), std::sin(pt), -std::cos(yw) * std::cos(pt)};
+            float b = 1 - std::exp(-dt / .018f);        // kamera kareleri arasını doldur
+            h.cy += std::remainder(h.hy - h.cy, 6.2831853f) * b; h.cp += (h.hp - h.cp) * b;
+            V3 o = isinKoku(boyun, s), d{std::sin(h.cy) * std::cos(h.cp), std::sin(h.cp), -std::cos(h.cy) * std::cos(h.cp)};
             if (d.z > -.2f) continue;
-            float m = (PANEL.z - omuz.z) / d.z, x = omuz.x + d.x * m, yy = omuz.y + d.y * m - PANEL.y;
+            float m = (PANEL.z - o.z) / d.z, x = o.x + d.x * m, yy = o.y + d.y * m - PANEL.y;
+            // Parmaklar birleşirken el hafifçe kayar: işareti kayma başlamadan önceki yerinde tut
+            h.iz[h.izN++ % 16] = {t, x, yy};
             // Birleştirmeye başlayınca işareti sabitle, belirgin hareket edince bırak
-            if (h.tutma > .45f) { if (!h.kitli) { h.kitli = true; h.kx = h.bx; h.ky = h.by; if (!h.oncekiPanel) h.kitli = false; } }
+            if (h.tutma > .45f) { if (!h.kitli) { h.kitli = true; h.kx = h.bx; h.ky = h.by; double en = 0; for (auto &q : h.iz) if (q.t <= t - .10 && q.t > t - .25 && q.t > en) { en = q.t; h.kx = q.x; h.ky = q.y; } if (!h.oncekiPanel) h.kitli = false; } }
             else h.kitli = false;
             if (h.kitli && std::hypot(x - h.kx, yy - h.ky) < .14f) { x = h.kx; yy = h.ky; }
             h.bx = x; h.by = yy;
@@ -459,6 +483,7 @@ struct Ev::Ic {
             h.oncekiPanel = h.panelde;
         }
     }
+    V3 avucYonu; bool tirnak = false;
     void kapsul(V3 a, V3 b, float ra, float rb, float ia, float ib) {
         V3 e = birim(b - a), u = birim(capraz(std::fabs(e.y) < .9f ? V3{0, 1, 0} : V3{1, 0, 0}, e)), v = capraz(e, u);
         const float ac[HALKA] = {-1.45f, -.7f, 0, 0, .7f, 1.45f};
@@ -467,7 +492,7 @@ struct Ev::Ic {
             for (int i = 0; i < KENAR; i++) {
                 float t = 6.2831853f * i / KENAR;
                 V3 n = (u * std::cos(t) + v * std::sin(t)) * c + e * s, p = (son ? b : a) + n * r;
-                elK.push_back({{p.x, p.y, p.z}, {n.x, n.y, n.z}, son ? ib : ia});
+                elK.push_back({{p.x, p.y, p.z}, {n.x, n.y, n.z}, son ? ib : ia, tirnak ? 2.f : nokta(n, avucYonu)});
             }
         }
     }
@@ -475,7 +500,9 @@ struct Ev::Ic {
         elK.clear(); int n = 0;
         for (const EvEli &h : eller) {
             if (h.gorunur < .02f) continue;
-            const V3 *p = h.p; float t = h.tutma;
+            const V3 *p = h.p; float t = h.tutma, yan = &h == &eller[1] ? 1.f : -1.f;
+            const V3 avuc = birim(capraz(p[5] - p[0], p[17] - p[0])) * yan, enine = birim(p[17] - p[5]) * yan;
+            avucYonu = avuc;
             float bir = boy(p[9] - p[0]) / .09f;        // kalınlık elin boyuna uysun
             auto kp = [&](int a, int b, float ra, float rb, float ia = 0, float ib = 0) { kapsul(p[a], p[b], ra * bir, rb * bir, ia, ib); };
             kp(1, 2, .0135f, .0115f); kp(2, 3, .0115f, .0098f); kp(3, 4, .0098f, .0088f, 0, t);
@@ -490,6 +517,15 @@ struct Ev::Ic {
             for (int f = 0; f < 3; f++) kapsul((bl + bb) * .5f, (p[kok[f]] + p[kok[f + 1]]) * .5f, .0150f * bir, .0112f * bir, 0, 0);
             for (int f = 0; f < 3; f++) kp(kok[f], kok[f + 1], .0115f, .0110f);
             kapsul(bb, p[1], .0145f * bir, .0135f * bir, 0, 0);
+            tirnak = true;
+            for (int f = 0; f < 5; f++) {               // tırnak: parmak ucunun avuca bakmayan yüzünde
+                int u = f * 4 + 4; float r = (f ? kal[f - 1] * .8f : .0088f) * bir;
+                V3 y = birim(p[u] - p[u - 1]), sirt = f ? capraz(y, enine) * -1.f : avuc * -.6f + birim(p[5] - p[17]);
+                sirt = birim(sirt - y * nokta(sirt, y));
+                V3 m = p[u] + sirt * (r * .52f);
+                kapsul(m - y * (r * .55f), m + y * (r * .25f), r * .62f, r * .62f, 0, 0);
+            }
+            tirnak = false;
             n += EL_KAPSUL;
         }
         if (n) { glBindBuffer(GL_ARRAY_BUFFER, elVbo); glBufferData(GL_ARRAY_BUFFER, elK.size() * sizeof(ElKose), elK.data(), GL_STREAM_DRAW); }
@@ -526,8 +562,12 @@ struct Ev::Ic {
             panelde = std::fabs(bx) < PANEL_EN / 2 + .12f && std::fabs(by) < PANEL_BOY / 2 + .12f;
         }
         int yeni = YOK; bool tekrar = false;
-        if (panelde) for (const Alan &a : alan)
-            if (a.acik && std::fabs(bx - a.x) < a.en / 2 + .006f && std::fabs(by - a.y) < a.boy / 2 + .006f) { yeni = a.id; tekrar = a.tekrar; }
+        float enYakin = elle ? .05f : .006f;            // elle nişanda düğmenin biraz dışı da sayılır, seçili düğme kolay bırakılmaz
+        if (panelde) for (const Alan &a : alan) {
+            float ux = std::fmax(0, std::fabs(bx - a.x) - a.en / 2), uy = std::fmax(0, std::fabs(by - a.y) - a.boy / 2);
+            float u = std::hypot(ux, uy) - (elle && a.id == bakilan ? .03f : 0);
+            if (a.acik && u < enYakin) { enYakin = u; yeni = a.id; tekrar = a.tekrar; }
+        }
         if (yeni != bakilan) { bakilan = yeni; sure = 0; kilitli = false; }
         else if (yeni && !kilitli && !elle) sure += dt;
         if (elle) {                                     // birleştirme anında bas; +/- düğmelerinde basılı tutunca tekrarla

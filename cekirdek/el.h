@@ -27,6 +27,7 @@ struct El {
     float guven = 0;
     V3 p[21];                       // kamera eksenlerinde metre: x sağ, y yukarı, -z ileri
     float px[21][2];                // görüntüdeki yeri (piksel)
+    V3 isaret{0, 0, 0};             // işaret ışını için avuç ortası: yönü az gecikmeli, uzaklığı çok sakin
     float tutma = 0;                // 0 açık, 1 parmaklar birleşik
     bool tutuyor = false;
 };
@@ -47,8 +48,9 @@ class ElMotoru {
     struct Bolge { float x, y, boy, aci; };         // görüntüde döndürülmüş kare
     struct Takip {
         Bolge b;
-        float sag = 0; int n = 0;
-        Suzgec yon[42], uzak{1.0f, 8}, derin[21];
+        float taraf = 0;                // + sağ, - sol: biriken kanıt (kare sayısı gibi)
+        bool sag = true;
+        Suzgec yon[42], uzak{1.0f, 8}, uzakIsaret{.35f, 1.5f}, derin[21];
         bool tutuyor = false;
         int64_t ns = 0;
         Takip();
@@ -60,6 +62,9 @@ class ElMotoru {
     KameraKaresi k_{};
     std::vector<Takip> t_;
     std::vector<El> cikti_;
+    std::vector<float> ciktiTaraf_;
+    Takip kayip_; int64_t kayipNs_ = 0;             // az önce kaybolan el: geri gelirse aynı eldir
+    void birak(size_t i);
     std::vector<V3> capa_;
     size_t sira_ = 0;
     bool avucSirasi_ = false;
