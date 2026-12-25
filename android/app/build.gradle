@@ -1,0 +1,26 @@
+// Dış kütüphane yok: yalnızca Android'in kendi temel parçaları kullanılır.
+plugins { id 'com.android.application' version '8.7.3' }
+
+android {
+    namespace 'com.avuc.ev'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.avuc.ev'
+        minSdk 24
+        targetSdk 35
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName '0.1'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON' } }
+    }
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
+    sourceSets { main { assets.srcDirs = ['../../varliklar'] } }
+    signingConfigs {
+        gelistirme {      // herkese açık deneme anahtarı: yeni sürüm eskisinin üstüne kurulabilsin diye sabit
+            storeFile file('gelistirme.jks'); storePassword 'avucavuc'; keyAlias 'gelistirme'; keyPassword 'avucavuc'
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.gelistirme; minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false }
+}

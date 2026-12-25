@@ -1,0 +1,6 @@
+build/
+.gradle/
+*.apk
+.cxx/
+local.properties
+/pisir

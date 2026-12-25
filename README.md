@@ -1,0 +1,37 @@
+# Avuç
+
+Telefonu karton bir gözlüğe takınca açılan, açık kaynak bir VR evi. Hedef: pahalı bir başlık alamayanların da kendi evi, elleri ve oyunları olan bir VR sistemi kullanabilmesi.
+
+**Durum:** v0.1, ilk ev. Kafa takibi, mercek ayarı, bakarak seçme, gündüz/akşam/gece ışığı çalışır. Bilgisayar bağlantısı ve eller henüz yok.
+
+## Kurallar
+
+1. **İçine dokunamadığımız bir şeye bağlı olmayız.**
+2. **Kaldırılması herkesi yıkacak şeylerin üstüne kurarız** (OpenGL ES 3, jiroskop, Camera2, H.264, UDP, OpenXR).
+3. **Sürüm değil, özellik sorarız.** Varsa kullanır, yoksa yedek yola geçeriz.
+
+## Klasörler
+
+| Klasör | Ne var? |
+|---|---|
+| `cekirdek/` | Evin kendisi. Android'i de Windows'u da bilmez, yalnızca C++ ve OpenGL ES 3 |
+| `android/` | İnce Android katmanı: ekran, sensör ve dosya adaptörleri |
+| `varliklar/` | Hazır dosyalar: oda, ışık haritası, yazı atlası (`araclar/` üretir) |
+| `araclar/` | Odayı kuran ve ışığı hesaplayan bilgisayar araçları |
+| `testler/` | Her derlemede çalışan testler ve ekransız deneme çizimi |
+| `notlar/` | Nasıl çalıştığını anlatan notlar ve yol haritası |
+
+## Bir şeyi değiştirmek
+
+- **Menü, renkler, ışık:** `cekirdek/ev.cpp`
+- **Odadaki eşyalar:** `araclar/sahne.cpp`. Sonra ışığı yeniden hesapla (birkaç dakika sürer):
+  ```
+  g++ -std=c++17 -O3 -pthread araclar/pisir.cpp araclar/sahne.cpp -o pisir && ./pisir varliklar 100
+  ```
+- **Yazı tipi:** `python araclar/yazi.py font.ttf`
+
+GitHub'a her gönderimde APK kendiliğinden derlenir ve **Releases** sayfasındaki `avuc-son` sürümüne konur.
+
+`android/app/gelistirme.jks` herkese açık bir deneme anahtarıdır. Uygulama geniş kitleye duyurulmadan önce gizli bir anahtara geçilmelidir.
+
+Yazı tipi: Fira Sans (SIL Open Font License, `notlar/FiraSans-OFL.txt`).

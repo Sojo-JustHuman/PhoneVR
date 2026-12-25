@@ -1,0 +1,11 @@
+# Yol haritası
+
+- [x] **1. Ev** (telefonda, bilgisayarsız)
+- [ ] **2. Bilgisayarla bağlantı:** kendi görüntü aktarımımız. Telefon geç kalan kareyi atar, hep en yenisini gösterir. Hedef gecikme 100 ms altı
+- [ ] **3. Eller:** el motoru (Python denemesi hazır) eve bağlanır, düğmeye elle basılır
+- [ ] **4. Kendi VR sistemimiz:** önce OpenXR oyunları (Monado temelli), sonra eski OpenVR oyunları (OpenComposite temelli)
+- [ ] **5. SteamVR:** yalnızca bizde açılmayan oyunlar için yedek
+
+**Fikirler:** sanal klavye, dış dünyayı görme penceresi, yerinde yürüme, kol sallayarak yürüme, uygulama rafı, 3D model ve 360 video gösterici.
+
+**Ölçülenler (Redmi Note 13 Pro 4G, Wi-Fi, ALVR):** ağda bekleme ortalama 525 ms, görüntü açma 19 ms. Darboğaz telefon değil, biriken görüntülerdi.

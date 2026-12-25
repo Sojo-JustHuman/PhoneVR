@@ -1,0 +1,46 @@
+name: Avuç
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  derle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Çekirdek testleri ve deneme görüntüsü
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libgles-dev libegl-dev libegl1 libgl1-mesa-dri > /dev/null
+          g++ -std=c++17 -O2 testler/test_cekirdek.cpp cekirdek/kafa.cpp -o /tmp/test && /tmp/test
+          g++ -std=c++17 -O2 testler/goruntu.cpp cekirdek/*.cpp -lEGL -lGLESv2 -pthread -o /tmp/goruntu
+          /tmp/goruntu /tmp/o.ham 1200 540 18 0 0 | tee /tmp/g.txt
+          ! grep -E "eksik|hatasi|golgelendirici|baglama|kurulamadi" /tmp/g.txt
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+
+      - name: APK
+        run: |
+          mkdir -p ~/.gradle/init.d && cp .github/gradle/ayna.gradle ~/.gradle/init.d/
+          cd android
+          for i in 1 2 3; do gradle :app:assembleRelease --stacktrace && break; [ $i = 3 ] && exit 1; sleep 40; done
+          cp app/build/outputs/apk/release/app-release.apk ../Avuc.apk
+
+      - uses: actions/upload-artifact@v4
+        with: { name: Avuc, path: Avuc.apk }
+
+      # Telefondan hep aynı adresten indirilsin
+      - name: Son sürüm sayfası
+        if: github.ref_name == 'main' || github.ref_name == 'avuc'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete avuc-son --yes --cleanup-tag || true
+          gh release create avuc-son Avuc.apk --prerelease --title "Avuç (son derleme)" --notes "${GITHUB_SHA::7} - $(git log -1 --format=%s)" --target "$GITHUB_SHA"

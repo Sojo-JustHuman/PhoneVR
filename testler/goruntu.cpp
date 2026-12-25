@@ -1,0 +1,36 @@
+// Evi ekransız çizip dosyaya yazar: telefona gitmeden önce görüntüyü görmek için.
+// goruntu <çıktı.ham> <en> <boy> <saat> <yaw> <pitch> [bakma süresi sn]
+#include "../cekirdek/ev.h"
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES3/gl3.h>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+struct Masa : Platform {
+    std::vector<uint8_t> varlikOku(const char *a) override { std::ifstream f(std::string("varliklar/") + a, std::ios::binary); return {std::istreambuf_iterator<char>(f), {}}; }
+    std::string ayarOku() override { return ""; }
+    void ayarYaz(const std::string &s) override { printf("ayar: %s\n", s.c_str()); }
+    void bilgi(const std::string &s) override { printf("%s\n", s.c_str()); }
+};
+int main(int n, char **a) {
+    auto g = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
+    EGLDisplay d = g(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
+    eglInitialize(d, nullptr, nullptr); eglBindAPI(EGL_OPENGL_ES_API);
+    EGLint c[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_NONE}, x[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE}, m;
+    EGLConfig f; eglChooseConfig(d, c, &f, 1, &m);
+    eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, eglCreateContext(d, f, nullptr, x));
+    int en = atoi(a[2]), boy = atoi(a[3]);
+    GLuint t, fb; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t); glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, en, boy);
+    glGenFramebuffers(1, &fb); glBindFramebuffer(GL_FRAMEBUFFER, fb); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+    Masa p; Ev e(p); e.grafikHazir(); e.ekran({en, boy, .1545f, .1545f * boy / en});
+    float R = .0174533f, sure = n > 7 ? atof(a[7]) : 0;
+    e.yonuSabitle(donusten({0, float(atof(a[5])) * -R, 0}) * donusten({float(atof(a[6])) * R, 0, 0}));
+    double z = 5; int s = atoi(a[4]);
+    e.ciz(z, s, 24); e.ciz(z, s, 24);
+    for (float q = 0; q < sure; q += .09f) e.ciz(z += .09, s, 24);
+    std::vector<uint8_t> o(size_t(en) * boy * 4); glReadPixels(0, 0, en, boy, GL_RGBA, GL_UNSIGNED_BYTE, o.data());
+    FILE *h = fopen(a[1], "wb"); fwrite(o.data(), 1, o.size(), h); fclose(h);
+    if (GLenum q = glGetError()) printf("GL hatasi %x\n", q);
+}

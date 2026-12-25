@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ad">Avuç</string>
+    <string name="sensor_yok">Bu telefonda jiroskop yok. Avuç, kafanı ne yöne çevirdiğini jiroskopla anladığı için bu telefonda çalışamıyor.</string>
+    <color name="zemin">#1D2A27</color>
+    <style name="Tema" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
