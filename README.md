@@ -2,9 +2,9 @@
 
 Telefonu karton bir gözlüğe takınca açılan, açık kaynak bir VR evi. Hedef: pahalı bir başlık alamayanların da kendi evi, elleri ve oyunları olan bir VR sistemi kullanabilmesi.
 
-**Durum:** v0.5. Ev, kafa takibi, mercek ayarı, kamerayla eller ve odada hareket (6DoF) telefonda çalışır. 6DoF açılmadan önce uygulama telefonu ölçer, yetmezse 3DoF ile devam eder. Bilgisayar bağlantısı henüz yok.
+**Durum:** v0.6. Ev, kafa takibi, mercek ayarı, kamerayla eller ve odada hareket (6DoF) telefonda çalışır. 6DoF açılmadan önce uygulama telefonu ölçer, yetmezse 3DoF ile devam eder. Bilgisayar bağlantısı henüz yok.
 
-**Gizlilik:** Kamera yalnızca elleri bulmak için kullanılır. Uygulamanın internet izni yoktur, görüntü kaydedilmez.
+**Gizlilik:** Kamera yalnızca elleri bulmak için kullanılır. Uygulamanın internet izni yoktur, görüntü kaydedilmez. Sorun arama kaydı (İndirilenler/avuc_kayit) yalnızca sayı içerir: sensör değerleri ve nokta koordinatları.
 
 ## Kurallar
 

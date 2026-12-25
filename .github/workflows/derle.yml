@@ -22,8 +22,10 @@ jobs:
           /tmp/goruntu /tmp/o.ham 1200 540 18 0 0 | tee /tmp/g.txt
           # 6DoF: telefon kaydı üret (çömelme ve etrafa bakma), bütün zinciri bilinen yolla karşılaştır
           g++ -std=c++17 -O2 testler/konum_cek.cpp cekirdek/*.cpp -lEGL -lGLESv2 -pthread -o /tmp/cek
-          g++ -std=c++17 -O2 testler/hareket_dene.cpp cekirdek/hareket.cpp cekirdek/konum.cpp cekirdek/kafa.cpp -pthread -o /tmp/dene
-          for s in 1 3; do /tmp/cek /tmp/k$s.kay $s 14 && /tmp/dene /tmp/k$s.kay 15; done
+          g++ -std=c++17 -O2 testler/hareket_dene.cpp cekirdek/hareket.cpp cekirdek/ayarla.cpp cekirdek/konum.cpp cekirdek/kafa.cpp -pthread -o /tmp/dene
+          for s in 1 3; do /tmp/cek /tmp/k$s.kay $s 16; done
+          # sağlam telefon; sonra saati kayık, görüntüsüne gözlük kenarı giren telefon
+          for s in 1 3; do UYUM=/tmp/k3.kay /tmp/dene /tmp/k$s.kay 15; SAAT=.03 KARTON=1 UYUM=/tmp/k3.kay /tmp/dene /tmp/k$s.kay 25; done
           ! grep -E "eksik|hatasi|golgelendirici|baglama|kurulamadi" /tmp/g.txt
 
       - uses: actions/setup-java@v4

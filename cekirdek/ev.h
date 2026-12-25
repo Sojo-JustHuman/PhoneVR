@@ -34,6 +34,7 @@ class Ev {
 
     // Kameranın her karesi (6DoF), kamera iş parçacığından. ns: orta satırın anı, satirSn: ilk-son satır arası
     void konumKaresi(const uint8_t *y, int en, int boy, int satir, float odak, int sensorAcisi, float satirSn, int64_t ns);
+    std::vector<uint8_t> kayitAl();                   // saklanacak sorun arama kaydı (boşsa yok). Görüntü içermez
     bool konumAcik();                                 // odak sabitlensin mi
 
     void sec();                                       // ekrana dokunma / kumanda tuşu: beklemeden seç

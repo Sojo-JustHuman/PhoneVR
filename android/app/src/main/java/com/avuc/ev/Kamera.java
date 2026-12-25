@@ -60,6 +60,8 @@ final class Kamera {
     private CaptureRequest.Builder istek;
     private CameraCaptureSession oturum;
     private boolean odakSabit, odakSabitlenir;
+    private volatile float net;                        // telefonun bulduğu netlik (1/metre)
+    private int netBekle;
     private int aci = 90;
     private long poz = 10_000_000L, satirNs = 20_000_000L;    // pozlama ve ilk-son satır arası (telefon bildirirse güncellenir)
     private CameraDevice cihaz;
@@ -154,8 +156,12 @@ final class Kamera {
         if (k == null) return;
         try {
             long ns = k.getTimestamp();
-            // Bazı telefonlar kamerayı başka saatle damgalar; sensörlerin saatine çevir
-            if (!ayniSaat) ns += SystemClock.elapsedRealtimeNanos() - System.nanoTime();
+            // Telefonlar kamerayı iki ayrı saatten biriyle damgalar ve hangisi olduğunu her zaman doğru söylemez.
+            // Söylenene değil, damganın gerçekten "az önce" olduğu saate inan
+            long simdi = SystemClock.elapsedRealtimeNanos(), mono = System.nanoTime();
+            boolean a = simdi - ns >= 0 && simdi - ns < 1_000_000_000L, b = mono - ns >= 0 && mono - ns < 1_000_000_000L;
+            if (b && (!a || !ayniSaat)) ns += simdi - mono;
+            else if (!a) ns = simdi - 50_000_000L;       // ikisi de değil: varış anından tahmin (kalanını uyum ölçümü bulur)
             if (!acik) return;
             ns += (poz + satirNs) / 2;               // damga ilk satırın başlangıcıdır; motorlar karenin ortasını ister
             boolean konum = Kopru.konumAcik();
@@ -173,16 +179,22 @@ final class Kamera {
         @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r, TotalCaptureResult c) {
             Long p = c.get(CaptureResult.SENSOR_EXPOSURE_TIME), z = c.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW);
             if (p != null && p > 0 && p < 100_000_000L) poz = p;
+            Float n = c.get(CaptureResult.LENS_FOCUS_DISTANCE);
+            Integer d = c.get(CaptureResult.CONTROL_AF_STATE);
+            if (n != null && n > 0 && d != null && d == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED) net = n;
             if (z != null && z > 1_000_000L && z < 60_000_000L) satirNs = z;
         }
     };
-    // Netleme her oynadığında görüntü hafifçe büyüyüp küçülür ve konumu yanıltır: 6DoF açıkken 1 metrede sabitle
+    // Netleme her oynadığında görüntü hafifçe büyüyüp küçülür ve konumu yanıltır: 6DoF açıkken
+    // telefonun kendi bulduğu son netlikte sabitle (bilinmiyorsa dokunma)
     private void odakla(boolean sabit) {
+        if (sabit && net <= 0 && odakSabitlenir && ++netBekle < 60) return;     // henüz netlemedi
+        netBekle = 0;
         odakSabit = sabit;
-        if (!odakSabitlenir || istek == null || oturum == null) return;
+        if (!odakSabitlenir || (sabit && net <= 0) || istek == null || oturum == null) return;
         try {
             istek.set(CaptureRequest.CONTROL_AF_MODE, sabit ? CameraMetadata.CONTROL_AF_MODE_OFF : CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
-            if (sabit) istek.set(CaptureRequest.LENS_FOCUS_DISTANCE, 1.0f);
+            if (sabit) istek.set(CaptureRequest.LENS_FOCUS_DISTANCE, Math.max(.2f, Math.min(net, 1.5f)));
             oturum.setRepeatingRequest(istek.build(), bilgi, h);
         } catch (CameraAccessException | RuntimeException e) { Log.w("Avuc", "netleme sabitlenemedi", e); }
     }

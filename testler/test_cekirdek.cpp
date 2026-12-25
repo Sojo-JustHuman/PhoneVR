@@ -147,6 +147,7 @@ int main() {
                 float ara = std::fmax(o.hafif() ? 1 / 15.f : 1 / 30.f, ms / 1000);
                 while (kt > ara) { kt -= ara; if (ac) o.konum(ms, false, isik, aday); }
                 o.cizim(d);
+                if (o.hal() == T::UYUM) o.uyumBitti(true);
                 if (o.hal() == T::OLMADI) return;
             }
         };

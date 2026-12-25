@@ -46,9 +46,10 @@ void KonumMotoru::baslat(const KonumAyar &a, Q govde, V3 sapma, int64_t ns, V3 y
     a_ = a; q_ = govde; bg_ = sapma; p_ = yer; ba_ = {}; kol_ = a.kol; kq_ = a.kamera; f_ = a.odak; td_ = 0;
     for (int s = 0; s < 3; s++) r_[s] = {a.en >> s, a.boy >> s, std::vector<uint8_t>(size_t(a.en >> s) * size_t(a.boy >> s))};
     P_.assign(size_t(ENCOK) * ENCOK, 0);
+    if (a.kapali) kapali_.assign(a.kapali, a.kapali + 32 * 24); a_.kapali = nullptr;
     basladi_ = true;
     n_ = TABAN;
-    const double s[8] = {0, 0, 0, .010, .12, .025, .012, 0};
+    const double s[8] = {0, 0, 0, .010, .18, .025, .012, 0};
     for (int i = 9; i < 21; i++) P(i, i) = s[i / 3] * s[i / 3];
     P(21, 21) = a.odak * .02 * a.odak * .02; P(22, 22) = .006 * .006;
     sifirla(ns);
@@ -57,7 +58,7 @@ void KonumMotoru::baslat(const KonumAyar &a, Q govde, V3 sapma, int64_t ns, V3 y
 void KonumMotoru::sifirla(int64_t ns) {
     no_.clear(); kl_.clear(); n_ = TABAN; v_ = {}; t_ = ns;
     for (int i = 0; i < 9; i++) for (int j = 0; j < TABAN; j++) P(i, j) = P(j, i) = 0;
-    const double s[3] = {.02, 1e-3, .15};
+    const double s[3] = {.035, 1e-3, kareNo_ && durVa_ > .1f ? .7 : .15};   // hareket ederken yeniden başlıyorsa hız belirsizdir
     for (int i = 0; i < 9; i++) P(i, i) = s[i / 3] * s[i / 3];
     memset(Fi_, 0, sizeof Fi_); memset(Qi_, 0, sizeof Qi_); for (int i = 0; i < 9; i++) Fi_[i][i] = 1;
     sureI_ = 0; iyiKare_ = kotuKare_ = 0; bekle_.clear(); durum_ = KONUM_ISINIYOR;
@@ -433,7 +434,7 @@ bool KonumMotoru::bul(const Nokta &o, V3 X, float &u, float &v, float yaricap, f
 
 // Belirgin nokta arama: yarım boyda, 12x9 bölgenin her birinde en iyi köşe
 void KonumMotoru::kose(const float (*mk)[3], int mkN, int istenen) {
-    const Resim &r = r_[1]; const int GX = 12, GY = 9, W = r.en / GX, H = r.boy / GY;
+    const Resim &r = r_[1]; const bool dar = !kapali_.empty(); const int GX = dar ? 20 : 12, GY = dar ? 15 : 9, W = r.en / GX, H = r.boy / GY; const float ARA = dar ? 24 : 34;   // görüntünün bir kısmı kapalıysa kalanı sık tara
     struct Aday { float s, u, v; }; std::vector<Aday> ad; olc_.aday = 0;
     std::vector<float> dolu; for (const Nokta &o : no_) { float u, v; if (o.uNo == kareNo_) { dolu.push_back(o.u); dolu.push_back(o.v); } else if (o.yer >= 0 && izdusum(q_, p_, w_, v_, o.X, a_.boy * .5f, u, v, nullptr)) { dolu.push_back(u); dolu.push_back(v); } }
     for (int gy = 0; gy < GY; gy++) for (int gx = 0; gx < GX; gx++) {
@@ -445,25 +446,26 @@ void KonumMotoru::kose(const float (*mk)[3], int mkN, int istenen) {
             float a = 0, b = 0, d = 0;
             for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) { const uint8_t *z = q + j * r.en + i; float X = float(z[1] - z[-1]), Y = float(z[r.en] - z[-r.en]); a += X * X; b += X * Y; d += Y * Y; }
             float s = (a + d) * .5f - std::sqrt((a - d) * (a - d) * .25f + b * b);
+            if (dar && kapaliMi(float(x) * 2, float(y) * 2)) continue;
             if (s > e.s) e = {s, float(x) * 2 + .5f, float(y) * 2 + .5f};
         }
         if (e.s < 900) continue;
         olc_.aday++;
-        bool ol = true;
-        for (size_t i = 0; i < dolu.size() && ol; i += 2) ol = std::hypot(dolu[i] - e.u, dolu[i + 1] - e.v) > 34;
+        bool ol = !kapaliMi(e.u, e.v);
+        for (size_t i = 0; i < dolu.size() && ol; i += 2) ol = std::hypot(dolu[i] - e.u, dolu[i + 1] - e.v) > ARA;
         for (int i = 0; i < mkN && ol; i++) ol = std::hypot(mk[i][0] - e.u, mk[i][1] - e.v) > mk[i][2] + 12;
         if (ol) ad.push_back(e);
     }
     std::sort(ad.begin(), ad.end(), [](const Aday &a, const Aday &b) { return a.s > b.s; });
     // Güçlü olanlardan, birbirinden uzak: önce boş çeyreklere
     std::vector<Aday> sec;
-    for (float ara : {150.f, 80.f, 36.f}) for (const Aday &e : ad) {
+    for (float ara : {150.f, 80.f, ARA + 2}) for (const Aday &e : ad) {
         if (int(sec.size()) >= istenen) break;
         bool ol = true; for (const Aday &q : sec) if (std::hypot(q.u - e.u, q.v - e.v) < ara) ol = false;
         if (ol) sec.push_back(e);
     }
     for (const Aday &e : sec) {
-        Nokta o; o.u = e.u; o.v = e.v; o.uNo = kareNo_; o.b.push_back({kareNo_, e.u, e.v});
+        Nokta o; o.no = ++noktaNo_; o.u = e.u; o.v = e.v; o.uNo = kareNo_; o.b.push_back({kareNo_, e.u, e.v});
         anKamera(q_, p_, w_, v_, e.v, o.rq, o.rp);
         float f = float(f_); o.X = o.rp + dondur(o.rq, V3{(e.u - a_.en * .5f) / f, (e.v - a_.boy * .5f) / f, 1}) * derinlik_;
         for (int s = 0; s < 3; s++) {
@@ -474,6 +476,8 @@ void KonumMotoru::kose(const float (*mk)[3], int mkN, int istenen) {
         no_.push_back(std::move(o));
     }
 }
+
+void KonumMotoru::gorulen(std::vector<Goru> &g) const { g.clear(); for (const Nokta &o : no_) if (o.uNo == kareNo_) g.push_back({o.no, o.u, o.v, o.yer >= 0}); }
 
 KonumDurum KonumMotoru::kare(const uint8_t *y, int satir, int64_t ns, const float (*mk)[3], int mkN) {
     if (!basladi_) return KONUM_YOK;
@@ -502,7 +506,7 @@ KonumDurum KonumMotoru::kare(const uint8_t *y, int satir, int64_t ns, const floa
     olc_.parlaklik = float(pt) / float(r_[2].p.size() / 7);
 
 
-    auto ortulu = [&](float u, float v) { for (int m = 0; m < mkN; m++) if (std::hypot(mk[m][0] - u, mk[m][1] - v) < mk[m][2] + 8) return true; return u < 14 || v < 14 || u > a_.en - 15 || v > a_.boy - 15; };
+    auto ortulu = [&](float u, float v) { for (int m = 0; m < mkN; m++) if (std::hypot(mk[m][0] - u, mk[m][1] - v) < mk[m][2] + 8) return true; return kapaliMi(u, v) || u < 14 || v < 14 || u > a_.en - 15 || v > a_.boy - 15; };
     // 1) Harita: görünmesi gereken noktaları ara, yerinden en emin olunandan başlayarak düzelt
     struct Es { size_t i; float u, v, s; }; std::vector<Es> es; int iz = 0, hIz = 0; olc_.denenen = 0;
     for (size_t k = 0; k < no_.size(); k++) {

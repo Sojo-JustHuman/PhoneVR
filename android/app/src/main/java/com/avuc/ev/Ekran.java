@@ -75,5 +75,7 @@ final class Ekran implements GLSurfaceView.Renderer {
     @Override public void onDrawFrame(GL10 g) {
         Calendar t = Calendar.getInstance();
         Kopru.ciz(System.nanoTime() * 1e-9, t.get(Calendar.HOUR_OF_DAY), t.get(Calendar.MINUTE));
+        final byte[] k = Kopru.kayitAl();
+        if (k != null) new Thread(() -> Kayit.yaz(a.getApplicationContext(), k), "kayit").start();
     }
 }

@@ -18,9 +18,9 @@ struct Masa : Platform {
 };
 static float yumusak(float x) { x = sikistir(x, 0, 1); return x * x * x * (x * (6 * x - 15) + 10); }
 static int S = 0;
-// Başın yeri ve yönü (gözler). Hepsi 1,5 sn durarak başlar
+// Başın yeri ve yönü (gözler). Hepsi 3,5 sn durarak (hafif sallanarak) başlar
 static void yol(double td, V3 &p, Q &q) {
-    float t = float(td), a = yumusak((t - 1.5f) / 1.5f), s = std::max(t - 1.5f, 0.f);
+    float t = float(td) - 2, a = yumusak((t - 1.5f) / 1.5f), s = std::max(t - 1.5f, 0.f);
     p = {0, 1.5f, 0}; float yaw = 0, pit = 0, rol = 0;
     p.x += .004f * std::sin(t * 1.1f); p.y += .003f * std::sin(t * 1.7f); yaw += .01f * std::sin(t * .7f);       // hiç durmayan insan
     if (S == 0) { p.x += a * .18f * std::sin(s * 1.6f); p.z += a * .12f * std::sin(s * 1.1f); yaw += a * .25f * std::sin(s * .9f); pit += a * .1f * std::sin(s * 1.3f); rol += a * .1f * std::sin(s * 1.6f); }   // eğilme

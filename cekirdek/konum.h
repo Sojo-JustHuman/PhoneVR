@@ -14,10 +14,12 @@
 struct KonumAyar {
     int en = 640, boy = 480;
     float odak = 480;           // piksel
+    int aci = 90;               // telefonun bildirdiği kamera açısı
     Q kamera;                   // kamera -> gövde dönüşü (kameraYonu ile bulunur)
     V3 kol;                     // kameranın gövdedeki yeri (metre)
     V3 boyun;                   // başın etrafında döndüğü nokta (boyun), gövde eksenlerinde
     float satirSn = .020f;      // ilk satırla son satırın çekilişi arasındaki süre
+    const uint8_t *kapali = nullptr;    // 32x24 bölge: 1 olan yerlere bakılmaz (görüntüye giren gözlük kenarı)
     int hedef = 32;             // aynı anda izlenecek nokta
 };
 Q kameraYonu(int sensorAcisi);  // Android SENSOR_ORIENTATION (0/90/180/270), arka kamera
@@ -48,6 +50,8 @@ class KonumMotoru {
     float odak() const { return float(f_); }
     KonumDurum durum() const { return durum_; }
     const KonumOlcum &olcum() const { return olc_; }
+    struct Goru { int no; float u, v; bool harita; };
+    void gorulen(std::vector<Goru> &) const;    // son karede izlenen noktalar (kayıt için)
 
   private:
     static const int TABAN = 23, KLON = 11, HARITA = 60, ENCOK = TABAN + 6 * (KLON + 1) + 3 * HARITA;   // durum boyu
@@ -61,7 +65,7 @@ class KonumMotoru {
         uint8_t yama[3][YAMA * YAMA];   // ilk görüldüğü andaki görüntü, 3 boyda
         Q rq; V3 rp;                    // o andaki kamera
         float u = 0, v = 0; int uNo = 0;// son görüldüğü yer ve kare
-        int gorme = 0, deneme = 0, kayip = 0;
+        int gorme = 0, deneme = 0, kayip = 0, no = 0;
     };
     struct Resim { int en, boy; std::vector<uint8_t> p; };
     struct Imu { V3 w, a; int64_t ns; };
@@ -105,7 +109,9 @@ class KonumMotoru {
     std::vector<Nokta> no_;
     std::vector<Imu> bekle_;
     Resim r_[3];
-    int iyiKare_ = 0, kotuKare_ = 0, kareNo_ = 0;
+    int iyiKare_ = 0, kotuKare_ = 0, kareNo_ = 0, noktaNo_ = 0;
+    std::vector<uint8_t> kapali_;
+    bool kapaliMi(float u, float v) const { return !kapali_.empty() && kapali_[size_t(int(sikistir(v / float(a_.boy) * 24, 0, 23)) * 32 + int(sikistir(u / float(a_.en) * 32, 0, 31)))]; }
     float derinlik_ = 2.5f;             // sahnenin ortalama uzaklığı
     V3 durO_, durA_; float durV_ = 1, durVa_ = 10;
 };

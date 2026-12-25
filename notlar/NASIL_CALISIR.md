@@ -16,6 +16,10 @@
 
 **Odada hareket, 6DoF (`konum.cpp`)** Kamera görüntüsündeki köşe gibi belirgin noktalar kareden kareye izlenir. Aynı nokta başın birkaç farklı yerinden görülünce hem noktanın hem başın yeri hesaplanır, gerçek ölçek ivme ölçerden gelir (yöntemin adı MSCKF). Yeri kesinleşen noktalar haritaya girer ve geri görülünce birikmiş kaymayı siler. Dış kütüphane yoktur. Görüntü yerinde duruyorsa baş da duruyor sayılır; yerinde dönen kişinin boynu sabit sayılır. İki kare arasını sensörler doldurur (`hareket.cpp`).
 
+**Kamera-sensör uyumu (`ayarla.cpp`)** 6DoF açılmadan önce kişi başını sağa sola çevirir. Görüntünün kayışı ile jiroskobun söylediği dönüş karşılaştırılır; kameranın saat farkı, gerçek odağı, yönü ve görüntüye giren gözlük kenarı ölçülür. Telefonun bildirdiği değerlere güvenilmez.
+
+**Sürüklenme koruması (`hareket.cpp`)** Kamera susarsa sensörle en çok 0,2 saniye idare edilir. Konum insan başının yapamayacağı bir şey söylerse (1,7 metreden uzak, çok hızlı) motor durdurulur, kişi başlangıca döner. Motor yalnızca baş bir saniye durunca başlar. Üç kez bozulursa 6DoF kapanır.
+
 **Telefon ölçümü (`olcum.h`)** 6DoF açılmadan önce uygulama kapalı ve açık hâldeki akıcılığı ölçer. Tam ayar yetmezse hafif ayarı dener, o da yetmezse sebebini yazar ve 3DoF'ta kalır. Kullanırken de 10 saniyede bir bakar: telefon ısınırsa önce hafife iner. Oda karanlık ya da karşı taraf boşsa bunu telefonun eksiği saymaz.
 
 **6DoF nasıl sınanıyor** `testler/konum_cek.cpp` evin odasını satır satır çeken, bulanıklaşan, gürültülü bir telefon kamerası gibi kaydeder; `hareket_dene.cpp` bütün zinciri bilinen yolla karşılaştırır. Bu, gerçek telefonun yerini tutmaz ama bozulan bir şeyi hemen gösterir.
