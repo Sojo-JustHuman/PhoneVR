@@ -10,6 +10,8 @@ import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CameraMetadata;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
 import android.media.Image;
 import android.media.ImageReader;
 import android.os.Handler;
@@ -19,21 +21,47 @@ import android.util.Log;
 import android.util.Range;
 import android.util.SizeF;
 import android.view.Surface;
+import java.nio.ByteBuffer;
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Kamera adaptörü: arka kameradan 640x480 kare alır ve hep EN YENİSİNİ verir.
  * İşleyen yetişemezse aradaki kareler atılır, böylece gecikme birikmez.
+ * Konum motoru (6DoF) her kareyi hemen işler; eller daha ağır olduğu için ayrı iş parçacığında,
+ * boş kaldıkça en yeni karenin kopyasıyla çalışır.
  * Kareler telefondan çıkmaz, kaydedilmez.
  */
 final class Kamera {
-    interface Alici { void kare(Image k, boolean cevir, float odak, long ns); void hata(); }
+    interface Alici { void kare(Kopya k, boolean cevir, float odak, long ns); void hata(); }
+    /** Bir karenin kopyası (YUV 4:2:0) */
+    static final class Kopya {
+        ByteBuffer y, u, v; int en, boy, ySatir, uvSatir, uvAdim;
+        private static ByteBuffer al(ByteBuffer k, ByteBuffer h) {
+            k.rewind();
+            if (h == null || h.capacity() < k.remaining()) h = ByteBuffer.allocateDirect(k.remaining());
+            h.clear(); h.put(k); h.rewind();
+            return h;
+        }
+        void doldur(Image k) {
+            Image.Plane[] p = k.getPlanes();
+            y = al(p[0].getBuffer(), y); u = al(p[1].getBuffer(), u); v = al(p[2].getBuffer(), v);
+            en = k.getWidth(); boy = k.getHeight(); ySatir = p[0].getRowStride(); uvSatir = p[1].getRowStride(); uvAdim = p[1].getPixelStride();
+        }
+    }
 
     private static final int EN = 640, BOY = 480;
     private final CameraManager cm;
     private final Alici alici;
-    private HandlerThread is;
-    private Handler h;
+    private HandlerThread is, elIs;
+    private Handler h, elH;
+    private final AtomicBoolean elBos = new AtomicBoolean(true);
+    private final Kopya kopya = new Kopya();
+    private CaptureRequest.Builder istek;
+    private CameraCaptureSession oturum;
+    private boolean odakSabit, odakSabitlenir;
+    private int aci = 90;
+    private long poz = 10_000_000L, satirNs = 20_000_000L;    // pozlama ve ilk-son satır arası (telefon bildirirse güncellenir)
     private CameraDevice cihaz;
     private ImageReader okuyucu;
     private boolean cevir, ayniSaat;
@@ -49,6 +77,11 @@ final class Kamera {
         is = new HandlerThread("kamera");
         is.start();
         h = new Handler(is.getLooper());
+        elIs = new HandlerThread("eller");
+        elIs.start();
+        elH = new Handler(elIs.getLooper());
+        elBos.set(true);
+        odakSabit = false;
         try {
             String id = null;
             CameraCharacteristics o = null;
@@ -59,6 +92,9 @@ final class Kamera {
             }
             if (id == null) { alici.hata(); return; }
             Integer d = o.get(CameraCharacteristics.SENSOR_ORIENTATION);
+            aci = d != null ? d : 90;
+            Float yakin = o.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+            odakSabitlenir = yakin != null && yakin > 1 && var(o.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES), CameraMetadata.CONTROL_AF_MODE_OFF);
             cevir = d != null && d == 270;           // çoğunda 90: yatay tutunca görüntü düz
             Integer s = o.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE);
             ayniSaat = s != null && s == CameraMetadata.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME;
@@ -85,6 +121,7 @@ final class Kamera {
         try {
             final Surface y = okuyucu.getSurface();
             final CaptureRequest.Builder i = cihaz.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            istek = i;
             i.addTarget(y);
             if (var(o.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES), CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO))
                 i.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
@@ -98,7 +135,8 @@ final class Kamera {
                 if (r.getLower() == 30 && r.getUpper() == 30) i.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, r);
             cihaz.createCaptureSession(Collections.singletonList(y), new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession s) {
-                    try { if (acik) s.setRepeatingRequest(i.build(), null, h); }
+                    oturum = s;
+                    try { if (acik) s.setRepeatingRequest(i.build(), bilgi, h); }
                     catch (CameraAccessException | RuntimeException e) { alici.hata(); }
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession s) { alici.hata(); }
@@ -118,19 +156,48 @@ final class Kamera {
             long ns = k.getTimestamp();
             // Bazı telefonlar kamerayı başka saatle damgalar; sensörlerin saatine çevir
             if (!ayniSaat) ns += SystemClock.elapsedRealtimeNanos() - System.nanoTime();
-            if (acik) alici.kare(k, cevir, odak, ns);
+            if (!acik) return;
+            ns += (poz + satirNs) / 2;               // damga ilk satırın başlangıcıdır; motorlar karenin ortasını ister
+            boolean konum = Kopru.konumAcik();
+            Kopru.konumKaresi(k.getPlanes()[0].getBuffer(), k.getWidth(), k.getHeight(), k.getPlanes()[0].getRowStride(), odak, aci, satirNs * 1e-9f, ns);
+            if (konum != odakSabit) odakla(konum);
+            if (elBos.compareAndSet(true, false)) {
+                kopya.doldur(k);
+                final long an = ns;
+                if (!elH.post(() -> { try { if (acik) alici.kare(kopya, cevir, odak, an); } finally { elBos.set(true); } })) elBos.set(true);
+            }
         } finally { k.close(); }
+    }
+
+    private final CameraCaptureSession.CaptureCallback bilgi = new CameraCaptureSession.CaptureCallback() {
+        @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r, TotalCaptureResult c) {
+            Long p = c.get(CaptureResult.SENSOR_EXPOSURE_TIME), z = c.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW);
+            if (p != null && p > 0 && p < 100_000_000L) poz = p;
+            if (z != null && z > 1_000_000L && z < 60_000_000L) satirNs = z;
+        }
+    };
+    // Netleme her oynadığında görüntü hafifçe büyüyüp küçülür ve konumu yanıltır: 6DoF açıkken 1 metrede sabitle
+    private void odakla(boolean sabit) {
+        odakSabit = sabit;
+        if (!odakSabitlenir || istek == null || oturum == null) return;
+        try {
+            istek.set(CaptureRequest.CONTROL_AF_MODE, sabit ? CameraMetadata.CONTROL_AF_MODE_OFF : CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+            if (sabit) istek.set(CaptureRequest.LENS_FOCUS_DISTANCE, 1.0f);
+            oturum.setRepeatingRequest(istek.build(), bilgi, h);
+        } catch (CameraAccessException | RuntimeException e) { Log.w("Avuc", "netleme sabitlenemedi", e); }
     }
 
     void kapat() {
         if (!acik) return;
         acik = false;
-        final HandlerThread t = is;
+        final HandlerThread t = is, e = elIs;
         h.post(() -> {
             if (cihaz != null) { cihaz.close(); cihaz = null; }
             if (okuyucu != null) { okuyucu.close(); okuyucu = null; }
+            istek = null; oturum = null;
             t.quitSafely();
         });
-        try { t.join(1500); } catch (InterruptedException ignored) {}
+        e.quitSafely();
+        try { t.join(1500); e.join(1500); } catch (InterruptedException ignored) {}
     }
 }

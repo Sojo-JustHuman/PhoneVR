@@ -19,6 +19,9 @@ class KafaTakibi {
     Q yon(float ileriSn) const;
     // Geçmişteki bir anın yönü: kamera karesi çekildiğinde kafa nereye bakıyordu?
     Q yonZamanda(int64_t ns) const;
+    Q hamYon(int64_t ns) const;             // telefon -> dünya, ortalama uygulanmadan
+    Q gozTelefon() const { return gozdenTelefona(); }
+    void yawKaydir(float a) { onYaw_ += a; }
     void ortala();              // Şu an bakılan yön "ön" olsun
     bool hazir() const { return basladi_; }
     bool ters() const { return ters_; }   // Telefon gözlüğe baş aşağı mı takılı

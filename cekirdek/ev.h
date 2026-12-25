@@ -32,11 +32,17 @@ class Ev {
     void elBitti();
     void elleriKoy(const std::vector<El> &, int64_t ns);   // elBitti bunu kullanır; denemeler de
 
+    // Kameranın her karesi (6DoF), kamera iş parçacığından. ns: orta satırın anı, satirSn: ilk-son satır arası
+    void konumKaresi(const uint8_t *y, int en, int boy, int satir, float odak, int sensorAcisi, float satirSn, int64_t ns);
+    bool konumAcik();                                 // odak sabitlensin mi
+
     void sec();                                       // ekrana dokunma / kumanda tuşu: beklemeden seç
     void ciz(double saniye, int saat, int dakika);
 
     // Deneme için: sensör yerine sabit yön kullan
     void yonuSabitle(Q yon);
+    void denemeHareket(int sayfa, float ilerleme);    // yalnızca görüntü denemesi
+    void denemeOda(Q yon, V3 yer, float tanX, float tanY);
 
   private:
     struct Ic;

@@ -27,6 +27,7 @@ int main(int n, char **a) {
     Masa p; Ev e(p); e.grafikHazir(); e.ekran({en, boy, .1545f, .1545f * boy / en});
     float R = .0174533f, sure = n > 7 ? atof(a[7]) : 0;
     e.yonuSabitle(donusten({0, float(atof(a[5])) * -R, 0}) * donusten({float(atof(a[6])) * R, 0, 0}));
+    if (const char *q = getenv("SAYFA")) e.denemeHareket(atoi(q), getenv("ILER") ? float(atof(getenv("ILER"))) : .6f);
     double z = 5; int s = atoi(a[4]);
     e.ciz(z, s, 24); e.ciz(z, s, 24);
     std::vector<El> el;

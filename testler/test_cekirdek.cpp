@@ -3,6 +3,7 @@
 #include "../cekirdek/el_iskelet.h"
 #include "../cekirdek/gozluk.h"
 #include "../cekirdek/kafa.h"
+#include "../cekirdek/olcum.h"
 #include <cstdio>
 #include <cstdlib>
 #include <random>
@@ -134,6 +135,29 @@ int main() {
             for (int k : {1, 5, 9, 13, 17}) for (int i = 0; i < 3; i++) en = std::fmax(en, std::fabs(boy(p.p[k + i + 1] - p.p[k + i]) / boy(EL_KEMIK[k + i + 1] - EL_KEMIK[k + i]) - 1));
         }
         DENE(en < .001f, "parmak boyu her uzaklikta ayni (en cok %%%.2f fark)", en * 100);
+    }
+    {   // Telefon olcumu: hizli, sinirda, yavas, isinan telefon; karanlik oda; kamerasiz
+        using T = TelefonOlcumu;
+        // fps: 6DoF kapali/tam/hafif akicilik; ms: kare basina is; saniye boyunca calistir
+        auto kos = [](T &o, float sn, float f0, float f1, float f2, float ms, float isik, int aday) {
+            float t = 0, kt = 0, st = 0;
+            while (t < sn) {
+                bool ac = o.istek(); float f = !ac ? f0 : o.hafif() ? f2 : f1, d = 1 / f; t += d; kt += d; st += d;
+                while (st > .005f) { st -= .005f; o.sensor(); }
+                float ara = std::fmax(o.hafif() ? 1 / 15.f : 1 / 30.f, ms / 1000);
+                while (kt > ara) { kt -= ara; if (ac) o.konum(ms, false, isik, aday); }
+                o.cizim(d);
+                if (o.hal() == T::OLMADI) return;
+            }
+        };
+        auto yeni = [] { T o; o.kameraVar(true); o.basla(); return o; };
+        T a = yeni(); kos(a, 12, 60, 59, 60, 6, 90, 60); DENE(a.hal() == T::ACIK && !a.hafif(), "olcum: hizli telefon tam ayarla acildi");
+        T b = yeni(); kos(b, 25, 60, 45, 58, 20, 90, 60); DENE(b.hal() == T::ACIK && b.hafif(), "olcum: sinirdaki telefon hafif ayarla acildi");
+        T c = yeni(); kos(c, 30, 60, 35, 44, 60, 90, 60); DENE(c.hal() == T::OLMADI && c.sebep() == T::YAVAS, "olcum: yavas telefona olmaz dedi");
+        T d = yeni(); kos(d, 40, 60, 60, 60, 6, 5, 60); DENE(d.hal() == T::OLMADI && d.sebep() == T::KARANLIK, "olcum: karanlik odada telefonu suclamadi");
+        T e = yeni(); e.kameraVar(false); kos(e, 10, 60, 60, 60, 6, 90, 60); DENE(e.hal() == T::OLMADI && e.sebep() == T::KAMERA, "olcum: kamera yoksa soyledi");
+        kos(a, 35, 60, 40, 58, 6, 90, 60); DENE(a.hal() == T::ACIK && a.hafif(), "olcum: isininca once hafife indi");
+        kos(a, 45, 60, 40, 35, 6, 90, 60); DENE(a.hal() == T::OLMADI && a.sebep() == T::ISINDI, "olcum: hafif de yetmeyince haber verdi");
     }
     printf(hata ? "\n%d HATA\n" : "\nHepsi tamam\n", hata);
     return hata != 0;

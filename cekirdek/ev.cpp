@@ -1,5 +1,6 @@
 #include "ev.h"
 #include "el_iskelet.h"
+#include "hareket.h"
 #include "doku.h"
 #include "sahne.h"
 #include "yazi_verisi.h"
@@ -113,8 +114,8 @@ void main(){ vec3 n=normalize(vn), g=normalize(goz-vp), l=normalize(isikY-vp);
   r=mix(r,vec3(1.0,0.72,0.30),smoothstep(0.024,0.004,u)*tutma);
   float a=smoothstep(0.074,0.040,vb.y)*gorunur*(0.93+0.07*k); c=vec4(r*a,a); })";
 
-enum Sayfa { ANA, AYAR };
-enum Dugme { YOK, BILGISAYAR, ISIK, GOZLUK, ORTALA, GERI, VARSAYILAN, AZ0 = 100, COK0 = 200 };
+enum Sayfa { ANA, AYAR, OLCUM, SONUC };
+enum Dugme { YOK, BILGISAYAR, ISIK, GOZLUK, ORTALA, HAREKET, TAMAM, VAZGEC, GERI, VARSAYILAN, AZ0 = 100, COK0 = 200 };
 struct Alan { int id; float x, y, en, boy; bool acik, tekrar; };
 
 uint32_t sonrakiHarf(const char *&s) {                  // UTF-8
@@ -152,10 +153,14 @@ struct Ev::Ic {
     GozlukProfili g;
     bool sabit = false; Q sabitYon;
 
+    Hareket hareket;                                    // baş hareketi (6DoF)
+    int hKayit = 0; float hTaban = 60, kameraSure = 0; bool hAcildi = false;   // kayıt: 0 hiç ölçülmedi, 1 tam, 2 hafif, 3 uygun değil, 4 kapatıldı
+    float maske[2][3]; int maskeN = 0;                  // ellerin görüntüdeki yeri (kilit altında)
+    int denemeSayfa = -1; float denemeIler = 0;
     ElMotoru elMotoru;                                  // yalnızca kamera iş parçacığı dokunur
-    int64_t elNs = 0;
+    int64_t elNs = 0; bool elCevir = false; int elEn = 640, elBoy = 480;
     KameraDurumu kamera = KAMERA_YOK;
-    std::vector<El> gelen; int64_t gelenNs = 0; bool yeniEl = false; Q gelenYon; bool gelenTers = false;
+    std::vector<El> gelen; int64_t gelenNs = 0; bool yeniEl = false; Q gelenYon; V3 gelenKayma; bool gelenTers = false;
     int elSay = 0; float elSn = 0;
     EvEli eller[2];                                     // 0 sol, 1 sağ
     int etkin = 1; double sonElPanel = -10;
@@ -181,6 +186,7 @@ struct Ev::Ic {
         if (sscanf(a.c_str(), "gozluk1 %f %f %f %f", &y.mercekAraligi, &y.ekranUzakligi, &y.dikeyKayma, &s) == 4) {
             y.egrilik = s; g = y; duzelt();
         }
+        if (const char *h = strstr(a.c_str(), "hareket1 ")) sscanf(h, "hareket1 %d %f", &hKayit, &hTaban);
     }
     void duzelt() {
         g.mercekAraligi = sikistir(g.mercekAraligi, .050f, .076f);
@@ -190,7 +196,7 @@ struct Ev::Ic {
     }
     void sakla() {
         char b[128];
-        snprintf(b, sizeof b, "gozluk1 %.4f %.4f %.4f %.2f", g.mercekAraligi, g.ekranUzakligi, g.dikeyKayma, g.egrilik);
+        snprintf(b, sizeof b, "gozluk1 %.4f %.4f %.4f %.2f\nhareket1 %d %.1f", g.mercekAraligi, g.ekranUzakligi, g.dikeyKayma, g.egrilik, hKayit, hTaban);
         pl.ayarYaz(b);
     }
 
@@ -362,6 +368,9 @@ struct Ev::Ic {
             for (int i = 0; i < 4; i++) kutu(x + (i & 1 ? .032f : -.032f), y + (i & 2 ? .032f : -.032f), .011f, .011f, .0055f, r);
         } else if (id == GOZLUK) {
             halka(x - .03f, y, .022f, .0045f, 1, r); halka(x + .03f, y, .022f, .0045f, 1, r); kutu(x, y + .004f, .014f, .008f, .003f, r);
+        } else if (id == HAREKET) {                     // dört yana ok
+            kutu(x, y, .07f, .008f, .004f, r); kutu(x, y, .008f, .07f, .004f, r);
+            for (int i = 0; i < 4; i++) { float s = i < 2 ? (i ? 1.f : -1.f) : 0, t = i < 2 ? 0 : (i == 3 ? 1.f : -1.f); kutu(x + s * .04f, y + t * .04f, s != 0.f ? .012f : .026f, s != 0.f ? .026f : .012f, .005f, r); }
         } else {
             halka(x, y, .034f, .0045f, 1, r); kutu(x, y, .018f, .018f, .009f, r);
         }
@@ -381,17 +390,78 @@ struct Ev::Ic {
             {BILGISAYAR, "Bilgisayar", "Sırada, henüz hazır değil", false}, {ISIK, "Işık", isikAd, true},
             {GOZLUK, "Gözlük ayarı", "Görüntüyü netleştir", true}, {ORTALA, "Önümü ortala", ortalaMesaj > 0 ? "Ortalandı" : "Menü karşına gelsin", true}};
         for (int i = 0; i < 4; i++) {
-            float x = i & 1 ? .4075f : -.4075f, y = i & 2 ? -.175f : .145f;
-            dugme(K[i].id, x, y, .775f, .285f, K[i].acik);
+            float x = i & 1 ? .4075f : -.4075f, y = i & 2 ? -.032f : .192f;
+            dugme(K[i].id, x, y, .775f, .205f, K[i].acik);
             Renk4 r = K[i].acik ? YAZI : rk(0x7f8f87);
             simge(K[i].id, x - .29f, y, K[i].acik ? VURGU : r);
             yazi(K[i].ad, x - .195f, y + .036f, .068f, r);
             yazi(K[i].alt, x - .195f, y - .042f, .044f, K[i].acik ? SOLUK : r);
         }
+        const TelefonOlcumu::Hal hh = hareket.olcum([](TelefonOlcumu &o) { return o.hal(); }); const bool acik = hh == TelefonOlcumu::ACIK;
+        const TelefonOlcumu::Sebep oda = hareket.olcum([](TelefonOlcumu &o) { return o.odaKotu(); });
+        dugme(HAREKET, 0, -.256f, 1.59f, .205f, kamera == CALISIYOR || acik);
+        Renk4 hr = kamera == CALISIYOR || acik ? YAZI : rk(0x7f8f87);
+        simge(HAREKET, -.6975f, -.256f, acik ? VURGU : hr);
+        yazi("Odada hareket", -.6025f, -.22f, .068f, hr);
+        yazi(kamera != CALISIYOR && !acik ? "Kamera gerekli" : !acik ? (hKayit == 3 ? "Bu telefonda uygun çıkmadı, tekrar denemek için seç" : "Kapalı. Seçince telefonun ölçülür ve açılır")
+             : oda == TelefonOlcumu::KARANLIK ? "Oda çok karanlık, ışığı aç" : oda == TelefonOlcumu::BOS ? "Karşın boş, eşyaların olduğu yöne bak"
+             : hareket.durum() == KONUM_KAYIP ? "Yerini arıyor, etrafına yavaşça bak" : "Açık. Eğil, çömel, yaklaş. Çevren boş olsun", -.6025f, -.298f, .044f, SOLUK);
+        if (kamera == CALISIYOR || acik) { kutu(.69f, -.256f, .1f, .052f, .026f, acik ? VURGU : rk(0x1b2522)); kutu(.69f + (acik ? .024f : -.024f), -.256f, .04f, .04f, .02f, YAZI); }
         const char *ip = eller[0].gorunur > .3f || eller[1].gorunur > .3f ? "Düğmeyi göster, baş ve işaret parmağını birleştir"
                        : kamera == CALISIYOR ? "Ellerini öne uzat ya da düğmeye bakıp bekle"
                        : kamera == IZIN_YOK ? "Eller için kamera izni gerekli. Şimdilik bakıp bekle" : "Seçmek için düğmeye bakıp bekle";
-        yazi(ip, 0, -.41f, .046f, SOLUK, 1);
+        yazi(ip, 0, -.418f, .044f, SOLUK, 1);
+    }
+    void olcumSayfasi() {
+        TelefonOlcumu::Sebep oda; float il; hareket.olcum([&](TelefonOlcumu &o) { oda = o.odaKotu(); il = o.ilerleme(); return 0; });
+        if (denemeSayfa >= 0) il = denemeIler;
+        yazi("Telefonun ölçülüyor", 0, .25f, .1f, YAZI, 1);
+        yazi(oda == TelefonOlcumu::KARANLIK ? "Oda çok karanlık. Işığı açarsan devam edeceğim" : oda == TelefonOlcumu::BOS ? "Karşın boş. Eşyaların olduğu yöne bak" : "Etrafına yavaşça bak. Birkaç saniye sürer", 0, .1f, .058f, oda ? VURGU : SOLUK, 1);
+        kutu(0, -.05f, 1.2f, .036f, .018f, rk(0x111a18));
+        float e = 1.2f * sikistir(il, .03f, 1); kutu(-.6f + e / 2, -.05f, e, .036f, .018f, VURGU);
+        dugme(VAZGEC, 0, -.32f, .6f, .14f); yazi("Vazgeç", 0, -.32f, .058f, YAZI, 1);
+    }
+    void sonucSayfasi() {
+        TelefonOlcumu::Sebep s = hareket.olcum([](TelefonOlcumu &o) { return o.sebep(); }); if (denemeSayfa >= 0) s = TelefonOlcumu::YAVAS;
+        const char *b = "Odada hareket açılamadı", *a = "", *c = "3DoF ile devam edilecek: etrafına bakabilirsin, ellerin çalışır.";
+        if (s == TelefonOlcumu::YAVAS) a = "Bu telefon 6DoF için yavaş kalıyor.";
+        if (s == TelefonOlcumu::ISINDI) { b = "Odada hareket kapatıldı"; a = "Telefon ısındı ya da yavaşladı."; }
+        if (s == TelefonOlcumu::SENSOR) a = "Telefonun hareket sensörü yeterince hızlı değil.";
+        if (s == TelefonOlcumu::KAMERA) a = "Kamera çalışmıyor ya da izin verilmemiş.";
+        if (s == TelefonOlcumu::KARANLIK) { a = "Sorun telefonda değil: oda çok karanlık."; c = "Şimdilik 3DoF ile devam. Işığı açıp yeniden deneyebilirsin."; }
+        if (s == TelefonOlcumu::BOS) { a = "Sorun telefonda değil: karşında tanınacak eşya yok."; c = "Şimdilik 3DoF ile devam. Eşyalara bakıp yeniden deneyebilirsin."; }
+        yazi(b, 0, .26f, .092f, YAZI, 1); yazi(a, 0, .1f, .062f, VURGU, 1); yazi(c, 0, .0f, .05f, SOLUK, 1);
+        dugme(TAMAM, 0, -.28f, .7f, .17f); yazi("Tamam", 0, -.28f, .068f, YAZI, 1);
+    }
+    void olcumBaslat() { hareket.olcum([](TelefonOlcumu &o) { o.basla(); return 0; }); hAcildi = true; sayfa = OLCUM; }
+    // Ölçümün gidişine göre sayfa değiştir, sonucu sakla
+    void hareketGuncelle(float dt) {
+        if (denemeSayfa >= 0) { sayfa = Sayfa(denemeSayfa); return; }
+        hareket.cizim(dt);
+        KameraDurumu kd; { std::lock_guard<std::mutex> l(kilit); kd = kamera; }
+        kameraSure = kd == CALISIYOR ? kameraSure + dt : 0;
+        TelefonOlcumu::Hal h; TelefonOlcumu::Sebep s; bool hafif; float tb;
+        hareket.olcum([&](TelefonOlcumu &o) { o.kameraVar(kd == CALISIYOR); h = o.hal(); s = o.sebep(); hafif = o.hafif(); tb = o.taban(); return 0; });
+        if (!hAcildi && kameraSure > 4 && sayfa == ANA) {
+            if (hKayit == 0) olcumBaslat();             // ilk açılış: bir kez kendiliğinden ölç
+            else if (hKayit < 3) hareket.olcum([&](TelefonOlcumu &o) { o.ac(hKayit == 2, hTaban); return 0; });
+            hAcildi = true;
+        }
+        if (sayfa == OLCUM && h == TelefonOlcumu::ACIK) { sayfa = ANA; hTaban = tb; hKayit = hafif ? 2 : 1; { std::lock_guard<std::mutex> l(kilit); kafa.ortala(); } hareket.ortala(); govdeVar = false; sakla(); }
+        if (h == TelefonOlcumu::OLMADI && sayfa != SONUC) { sayfa = SONUC; if (s == TelefonOlcumu::YAVAS || s == TelefonOlcumu::SENSOR) { hKayit = 3; sakla(); } }
+        if (h == TelefonOlcumu::ACIK && hafif && hKayit == 1) hKayit = 2;       // bu oturumda hafife indi (dosyaya yazmadan)
+    }
+    // Güvenli alan: başlangıçtan uzaklaşınca beliren kafes. Kişi gerçek odasını göremez
+    void kafes(V3 kay) {
+        const float YC = 1.0f; float u = std::hypot(kay.x, kay.z), a = sikistir((u - .6f) / .3f, 0, 1); if (a <= 0) return;
+        Renk4 r = rk(0xf2b45c, .8f * a);
+        auto cizgi = [&](V3 p, V3 q, V3 en) { V3 v[4] = {p - en, p + en, q + en, q - en}; for (int i : {0, 1, 2, 0, 2, 3}) { V3 z = v[i] - PANEL; k.push_back({{z.x, z.y, z.z}, r, {0, 0}, {9, 9, 0, 0}}); } };
+        const int N = 28; auto nk = [&](int i, float y) { float w = 6.2831853f * float(i) / N; return V3{YC * std::sin(w), y, .08f + YC * std::cos(w)}; };
+        for (int i = 0; i < N; i++) {
+            V3 t = birim(nk(i + 1, 0) - nk(i, 0));
+            cizgi(nk(i, .02f), nk(i, 2.3f), t * .004f);
+            for (float y : {.02f, .6f, 1.2f, 1.8f, 2.3f}) cizgi(nk(i, y), nk(i + 1, y), {0, .004f, 0});
+        }
     }
     void ayarSayfasi() {
         yazi("Gözlük ayarı", -.79f, .4f, .078f, YAZI);
@@ -417,8 +487,13 @@ struct Ev::Ic {
     void bas(int id) {
         if (id == ISIK) { onceki = isik; isik = (isik + 1) % 3; gecis = 0; }
         else if (id == GOZLUK) sayfa = AYAR;
+        else if (id == HAREKET) {
+            if (hareket.olcum([](TelefonOlcumu &o) { return o.hal(); }) == TelefonOlcumu::ACIK) { hareket.olcum([](TelefonOlcumu &o) { o.kapat(); return 0; }); hKayit = 4; sakla(); }
+            else olcumBaslat();
+        } else if (id == VAZGEC) { hareket.olcum([](TelefonOlcumu &o) { o.kapat(); return 0; }); sayfa = ANA; hKayit = 4; sakla(); }
+        else if (id == TAMAM) { hareket.olcum([](TelefonOlcumu &o) { o.kapat(); return 0; }); sayfa = ANA; }
         else if (id == GERI) { sayfa = ANA; sakla(); }
-        else if (id == ORTALA) { std::lock_guard<std::mutex> l(kilit); kafa.ortala(); ortalaMesaj = 2; govdeVar = false; }
+        else if (id == ORTALA) { std::lock_guard<std::mutex> l(kilit); kafa.ortala(); hareket.ortala(); ortalaMesaj = 2; govdeVar = false; }
         else if (id == VARSAYILAN) { g = {}; gozYenile = true; sakla(); }
         else if (id >= AZ0) {
             int i = id % 100; float y = id >= COK0 ? 1.f : -1.f;
@@ -444,8 +519,8 @@ struct Ev::Ic {
         if (ilk) { h.cy = h.hy; h.cp = h.hp; for (auto &q : h.iz) q.t = -1; }
     }
     void elleriGuncelle(double t, float dt, V3 boyun, V3 gozler, Q yon) {
-        std::vector<El> g; Q y; bool ters = false, yeni = false;
-        { std::lock_guard<std::mutex> l(kilit); if (yeniEl) { g = gelen; y = gelenYon; ters = gelenTers; yeni = true; yeniEl = false; } }
+        std::vector<El> g; Q y; V3 boyun0; bool ters = false, yeni = false;
+        { std::lock_guard<std::mutex> l(kilit); if (yeniEl) { g = gelen; y = gelenYon; boyun0 = V3{0, GOZ_YUKSEKLIGI - .075f, .08f} + gelenKayma; ters = gelenTers; yeni = true; yeniEl = false; } }
         // Gövde yönü: baş 25 dereceye kadar serbest döner, ötesinde gövde de döner. Baş oynadıkça ışın oynamaz
         V3 ileri = dondur(yon, {0, 0, -1});
         float bas = std::atan2(-ileri.x, -ileri.z);
@@ -455,12 +530,12 @@ struct Ev::Ic {
         if (yeni) for (const El &e : g) {
             EvEli &h = eller[e.sag];
             V3 kam = ters ? V3{-KAMERA.x, -KAMERA.y, KAMERA.z} : KAMERA;
-            for (int i = 0; i < 21; i++) h.hedef[i] = boyun + dondur(y, V3{0, .075f, -.08f} + kam + e.p[i]);
+            for (int i = 0; i < 21; i++) h.hedef[i] = boyun0 + dondur(y, V3{0, .075f, -.08f} + kam + e.p[i]);
             if (t - h.sonGorulme > EL_BIRAKMA) {        // yeni belirdi: eski yerinden süzülmesin
                 for (int i = 0; i < 21; i++) h.p[i] = h.hedef[i];
                 h.yaw.dolu = h.pitch.dolu = false; h.oncekiTutus = e.tutuyor;
             }
-            isinHedefi(h, e, boyun + dondur(y, V3{0, .075f, -.08f} + kam + (e.isaret.z < 0 ? e.isaret : (e.p[0] + e.p[5] + e.p[9] + e.p[13] + e.p[17]) * .2f)), t, boyun);
+            isinHedefi(h, e, boyun0 + dondur(y, V3{0, .075f, -.08f} + kam + (e.isaret.z < 0 ? e.isaret : (e.p[0] + e.p[5] + e.p[9] + e.p[13] + e.p[17]) * .2f)), t, boyun);
             h.sonGorulme = t; h.tutma = e.tutma; h.tutuyor = e.tutuyor;
         }
         for (int s = 0; s < 2; s++) {
@@ -509,6 +584,17 @@ struct Ev::Ic {
     }
 
     // ------------------------------------------------------------ kare
+    void odaCiz(const M4 &M, V3 W, V3 L, V3 A, float ab) {
+        glUseProgram(oda);
+        glUniformMatrix4fv(glGetUniformLocation(oda, "M"), 1, false, M.m);
+        glUniform3f(glGetUniformLocation(oda, "W"), W.x, W.y, W.z); glUniform3f(glGetUniformLocation(oda, "L"), L.x, L.y, L.z);
+        glUniform3f(glGetUniformLocation(oda, "A"), A.x, A.y, A.z); glUniform3f(glGetUniformLocation(oda, "abajur"), ab, ab, ab);
+        glUniform3f(glGetUniformLocation(oda, "gorunum"), float(onceki), float(isik), gecis);
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D_ARRAY, dMalzeme);
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D_ARRAY, dManzara);
+        glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, dIsik);
+        glBindVertexArray(odaVao); glDrawElements(GL_TRIANGLES, odaN, GL_UNSIGNED_INT, nullptr);
+    }
     void ciz(double t, int saat, int dk) {
         if (!ek.en) return;
         float dt = son ? float(sikistir(float(t - son), 0, .1f)) : 0; son = t;
@@ -523,7 +609,9 @@ struct Ev::Ic {
         Q yon; bool ters, dok;
         { std::lock_guard<std::mutex> l(kilit); yon = sabit ? sabitYon : kafa.yon(TAHMIN); ters = !sabit && kafa.ters(); dok = dokundu; dokundu = false; }
 
-        V3 boyun{0, GOZ_YUKSEKLIGI - .075f, .08f}, gozler = boyun + dondur(yon, {0, .075f, -.08f}), ileri = dondur(yon, {0, 0, -1});
+        hareketGuncelle(dt);
+        const V3 kay = denemeSayfa == ANA ? V3{denemeIler, 0, -denemeIler * .3f} : hareket.kayma(TAHMIN);
+        V3 boyun = V3{0, GOZ_YUKSEKLIGI - .075f, .08f} + kay, gozler = boyun + dondur(yon, {0, .075f, -.08f}), ileri = dondur(yon, {0, 0, -1});
         elleriGuncelle(t, dt, boyun, gozler, yon);
         for (int i : {1 - etkin, etkin}) if (eller[i].panelde && (i == etkin || !eller[etkin].panelde)) etkin = i;
         const bool elle = eller[etkin].panelde;
@@ -562,7 +650,8 @@ struct Ev::Ic {
             dort(x - .17f, .1f - PANEL.y, x + .17f, .1f + h - PANEL.y, z - PANEL.z, YAZI, uv, par);
         }
         kutu(0, 0, PANEL_EN, PANEL_BOY, .05f, ZEMIN);
-        if (sayfa == ANA) anaSayfa(saat, dk); else ayarSayfasi();
+        if (sayfa == ANA) anaSayfa(saat, dk); else if (sayfa == AYAR) ayarSayfasi(); else if (sayfa == OLCUM) olcumSayfasi(); else sonucSayfasi();
+        kafes(kay);
         if (elle) {                                     // elden panele ışın ve işaret
             const EvEli &e = eller[etkin];
             V3 a = (e.p[5] + e.p[9]) * .5f - PANEL, b{bx, by, .012f}, y = birim(b - a);
@@ -598,15 +687,7 @@ struct Ev::Ic {
             glDepthMask(GL_TRUE);                       // temizlemeden önce: yoksa derinlik silinmez
             glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE);
-            glUseProgram(oda);
-            glUniformMatrix4fv(glGetUniformLocation(oda, "M"), 1, false, M.m);
-            glUniform3f(glGetUniformLocation(oda, "W"), W.x, W.y, W.z); glUniform3f(glGetUniformLocation(oda, "L"), L.x, L.y, L.z);
-            glUniform3f(glGetUniformLocation(oda, "A"), A.x, A.y, A.z); glUniform3f(glGetUniformLocation(oda, "abajur"), ab, ab, ab);
-            glUniform3f(glGetUniformLocation(oda, "gorunum"), float(onceki), float(isik), gecis);
-            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D_ARRAY, dMalzeme);
-            glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D_ARRAY, dManzara);
-            glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, dIsik);
-            glBindVertexArray(odaVao); glDrawElements(GL_TRIANGLES, odaN, GL_UNSIGNED_INT, nullptr);
+            odaCiz(M, W, L, A, ab);
 
             M4 T; T.m[12] = PANEL.x; T.m[13] = PANEL.y; T.m[14] = PANEL.z; T = M * T;
             glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
@@ -644,21 +725,49 @@ Ev::Ev(Platform &p) : ic(new Ic(p)) {}
 Ev::~Ev() = default;
 void Ev::grafikHazir() { GLint f = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING, &f); ic->hedef = GLuint(f); ic->kur(); }
 void Ev::ekran(const EkranBilgisi &e) { ic->ek = e; ic->gozYenile = true; }
-void Ev::jiroskop(V3 w, int64_t t) { std::lock_guard<std::mutex> l(ic->kilit); ic->kafa.jiroskop(w, t); }
-void Ev::ivme(V3 a, int64_t t) { std::lock_guard<std::mutex> l(ic->kilit); ic->kafa.ivme(a, t); }
+void Ev::jiroskop(V3 w, int64_t t) { { std::lock_guard<std::mutex> l(ic->kilit); ic->kafa.jiroskop(w, t); } ic->hareket.jiroskop(w, t); }
+void Ev::ivme(V3 a, int64_t t) { { std::lock_guard<std::mutex> l(ic->kilit); ic->kafa.ivme(a, t); } ic->hareket.ivme(a, t); }
+void Ev::konumKaresi(const uint8_t *y, int en, int boy, int satir, float odak, int aci, float satirSn, int64_t ns) {
+    Hareket::An an; float mk[2][3]; int n;
+    {
+        std::lock_guard<std::mutex> l(ic->kilit); if (!ic->kafa.hazir()) return;
+        an = {ic->kafa.hamYon(ns), ic->kafa.yonZamanda(ns), ic->kafa.gozTelefon(), ic->kafa.sapma()};
+        n = ic->maskeN; for (int i = 0; i < n; i++) for (int j = 0; j < 3; j++) mk[i][j] = ic->maske[i][j];
+    }
+    KonumAyar a; a.en = en; a.boy = boy; a.odak = odak; a.satirSn = satirSn; a.kamera = kameraYonu(aci);
+    a.kol = {KAMERA.y, -KAMERA.x, -.005f};              // aynı kamera yeri, telefonun kendi eksenlerinde
+    if (float d = ic->hareket.kare(y, satir, ns, a, an, mk, n)) { std::lock_guard<std::mutex> l(ic->kilit); ic->kafa.yawKaydir(d); }
+}
+bool Ev::konumAcik() { return ic->hareket.olcum([](TelefonOlcumu &o) { return o.istek(); }); }
+void Ev::denemeHareket(int s, float i) { ic->denemeSayfa = s; ic->denemeIler = i; }
 void Ev::kameraDurumu(KameraDurumu d) { std::lock_guard<std::mutex> l(ic->kilit); ic->kamera = d; }
 void Ev::elKaresi(KameraKaresi k) {
     { std::lock_guard<std::mutex> l(ic->kilit); k.cevir ^= ic->kafa.ters(); }
-    ic->elNs = k.ns;
+    ic->elNs = k.ns; ic->elCevir = k.cevir; ic->elEn = k.en; ic->elBoy = k.boy;
     ic->elMotoru.kare(k);
 }
 bool Ev::elIsi(int &m, float *g) { return ic->elMotoru.isVar(m, g); }
 void Ev::elSonucu(const float *a, const float *b, const float *c, const float *d) { ic->elMotoru.sonuc(a, b, c, d); }
-void Ev::elBitti() { elleriKoy(ic->elMotoru.eller(), ic->elNs); }
+void Ev::elBitti() {
+    elleriKoy(ic->elMotoru.eller(), ic->elNs);
+    std::lock_guard<std::mutex> l(ic->kilit); ic->maskeN = 0;   // konum motoru ellere bakmasın: onlar odanın parçası değil
+    for (const El &e : ic->elMotoru.eller()) if (ic->maskeN < 2) {
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f; for (auto &p : e.px) { x0 = std::fmin(x0, p[0]); x1 = std::fmax(x1, p[0]); y0 = std::fmin(y0, p[1]); y1 = std::fmax(y1, p[1]); }
+        float *m = ic->maske[ic->maskeN++], X = (x0 + x1) / 2, Y = (y0 + y1) / 2;
+        m[0] = ic->elCevir ? float(ic->elEn - 1) - X : X; m[1] = ic->elCevir ? float(ic->elBoy - 1) - Y : Y; m[2] = std::fmax(x1 - x0, y1 - y0) * .65f;
+    }
+}
 void Ev::elleriKoy(const std::vector<El> &e, int64_t ns) {
+    V3 ky = ic->hareket.kaymaZamanda(ns);
     std::lock_guard<std::mutex> l(ic->kilit);
     ic->gelen = e; ic->gelenNs = ns; ic->yeniEl = true; ic->elSay++;
-    ic->gelenYon = ic->sabit ? ic->sabitYon : ic->kafa.yonZamanda(ns); ic->gelenTers = !ic->sabit && ic->kafa.ters();
+    ic->gelenKayma = ky; ic->gelenYon = ic->sabit ? ic->sabitYon : ic->kafa.yonZamanda(ns); ic->gelenTers = !ic->sabit && ic->kafa.ters();
+}
+// Odayı herhangi bir yerden, sıradan bir kamera gibi çizer (konum motorunun denemeleri için)
+void Ev::denemeOda(Q yon, V3 yer, float tx, float ty) {
+    const IsikAyari &i = ISIKLAR[1];
+    glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(GL_TRUE);
+    ic->odaCiz(bakisHacmi(tx, tx, ty, ty, .05f, 60) * gorus(yon, yer), i.pencere * (1 / 1.6f), i.lamba * (1 / .3f), i.ates * (1 / .3f), 1);
 }
 void Ev::sec() { std::lock_guard<std::mutex> l(ic->kilit); ic->dokundu = true; }
 void Ev::ciz(double t, int s, int d) { ic->ciz(t, s, d); }

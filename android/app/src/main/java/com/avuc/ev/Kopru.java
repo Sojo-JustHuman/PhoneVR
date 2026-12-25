@@ -18,5 +18,7 @@ final class Kopru {
     static native int elIsi(ByteBuffer giris);       // çalıştırılacak model, iş bittiyse -1
     static native void elSonucu(int model, ByteBuffer a, ByteBuffer b, ByteBuffer c, ByteBuffer d);
     static native void elBitti();
+    static native void konumKaresi(ByteBuffer y, int en, int boy, int satir, float odak, int sensorAcisi, float satirSn, long ns);
+    static native boolean konumAcik();
     private Kopru() {}
 }

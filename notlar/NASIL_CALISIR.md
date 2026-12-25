@@ -12,4 +12,12 @@
 
 **İşaret ışını** Gözün biraz altındaki sabit bir noktadan avucun ortasına doğru gider. Omuzdan çıkarsa paneli göstermek için eli kameranın göremediği yere indirmek gerekiyordu. Nokta başa değil gövdeye bağlıdır, baş oynayınca işaret oynamaz. Elin uzaklığındaki titreme ışına karışmaz. Parmaklar birleşirken işaret, birleşme başlamadan önceki yerinde tutulur.
 
+**Parmak boyları (`el_iskelet.h`)** Görüntüden gelen 21 nokta, kemik boyları sabit bir el iskeletine oturtulur. Uzaklık yanlış tahmin edilse de parmaklar uzamaz. Çizilen el modeli de aynı iskelete bağlıdır.
+
+**Odada hareket, 6DoF (`konum.cpp`)** Kamera görüntüsündeki köşe gibi belirgin noktalar kareden kareye izlenir. Aynı nokta başın birkaç farklı yerinden görülünce hem noktanın hem başın yeri hesaplanır, gerçek ölçek ivme ölçerden gelir (yöntemin adı MSCKF). Yeri kesinleşen noktalar haritaya girer ve geri görülünce birikmiş kaymayı siler. Dış kütüphane yoktur. Görüntü yerinde duruyorsa baş da duruyor sayılır; yerinde dönen kişinin boynu sabit sayılır. İki kare arasını sensörler doldurur (`hareket.cpp`).
+
+**Telefon ölçümü (`olcum.h`)** 6DoF açılmadan önce uygulama kapalı ve açık hâldeki akıcılığı ölçer. Tam ayar yetmezse hafif ayarı dener, o da yetmezse sebebini yazar ve 3DoF'ta kalır. Kullanırken de 10 saniyede bir bakar: telefon ısınırsa önce hafife iner. Oda karanlık ya da karşı taraf boşsa bunu telefonun eksiği saymaz.
+
+**6DoF nasıl sınanıyor** `testler/konum_cek.cpp` evin odasını satır satır çeken, bulanıklaşan, gürültülü bir telefon kamerası gibi kaydeder; `hareket_dene.cpp` bütün zinciri bilinen yolla karşılaştırır. Bu, gerçek telefonun yerini tutmaz ama bozulan bir şeyi hemen gösterir.
+
 **Bakarak seçme (`ev.cpp`)** Bakışın panele değdiği yer hesaplanır. Bir düğmede 1,1 saniye kalırsa seçilir. Ekrana dokunmak ya da kumandada A'ya basmak beklemeden seçer.

@@ -96,12 +96,13 @@ Q KafaTakibi::yon(float ileriSn) const {
 
 Q KafaTakibi::dunyaya(Q t) const { return birim(donusten(V3{0, -onYaw_, 0}) * t * gozdenTelefona()); }
 
-Q KafaTakibi::yonZamanda(int64_t ns) const {
+Q KafaTakibi::yonZamanda(int64_t ns) const { return dunyaya(hamYon(ns)); }
+Q KafaTakibi::hamYon(int64_t ns) const {
     Q en = q_;
     int64_t fark = INT64_MAX;
     for (const auto &g : gecmis_) {
         int64_t f = g.ns > ns ? g.ns - ns : ns - g.ns;
         if (g.ns && f < fark) { fark = f; en = g.q; }
     }
-    return dunyaya(en);
+    return en;
 }

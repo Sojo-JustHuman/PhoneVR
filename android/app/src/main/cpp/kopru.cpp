@@ -61,3 +61,7 @@ J(elSonucu)(JNIEnv *e, jclass, jint, jobject a, jobject b, jobject c, jobject d)
     ev->elSonucu(adres<float>(e, a), adres<float>(e, b), adres<float>(e, c), adres<float>(e, d));
 }
 J(elBitti)(JNIEnv *, jclass) { ev->elBitti(); }
+J(konumKaresi)(JNIEnv *e, jclass, jobject y, jint en, jint boy, jint satir, jfloat odak, jint aci, jfloat satirSn, jlong ns) {
+    ev->konumKaresi(adres<uint8_t>(e, y), en, boy, satir, odak, aci, satirSn, ns);
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_avuc_ev_Kopru_konumAcik(JNIEnv *, jclass) { return ev->konumAcik(); }

@@ -2,7 +2,6 @@ package com.avuc.ev;
 
 import android.content.res.AssetFileDescriptor;
 import android.content.res.AssetManager;
-import android.media.Image;
 import android.os.SystemClock;
 import android.util.Log;
 import java.io.FileInputStream;
@@ -51,13 +50,11 @@ final class Eller implements Kamera.Alici {
 
     @Override public void hata() { Kopru.kameraDurumu(YOK); }
 
-    @Override public void kare(Image k, boolean cevir, float odak, long ns) {
+    @Override public void kare(Kamera.Kopya k, boolean cevir, float odak, long ns) {
         hazirla();
         if (bozuk) return;
         if (ilk) { ilk = false; Kopru.kameraDurumu(CALISIYOR); }
-        Image.Plane[] p = k.getPlanes();
-        Kopru.elKaresi(p[0].getBuffer(), p[1].getBuffer(), p[2].getBuffer(), k.getWidth(), k.getHeight(),
-                p[0].getRowStride(), p[1].getRowStride(), p[1].getPixelStride(), cevir, odak, ns);
+        Kopru.elKaresi(k.y, k.u, k.v, k.en, k.boy, k.ySatir, k.uvSatir, k.uvAdim, cevir, odak, ns);
         try {
             int m;
             while ((m = Kopru.elIsi(giris)) >= 0) {
