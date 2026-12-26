@@ -12,7 +12,7 @@
 
 namespace ag {
 namespace {
-enum : uint8_t { DUYURU = 1, SELAM, KARSILIK, ACIKLA, SIFRELI = 16 };
+enum : uint8_t { DUYURU = 1, SELAM, KARSILIK, ACIKLA, ARAMA, SIFRELI = 16 };
 enum : uint8_t { VIDEO = 1, DURUM, GERI, ISTE, TAMKARE, HOSCA };
 const uint8_t IMZA[4] = {'A', 'V', 'U', 'C'};
 struct Yaz {
@@ -80,6 +80,8 @@ bool Kanal::ac(const uint8_t *p, size_t n, Bayt &m) {
 
 Bayt duyuru(const Kimlik &k, const std::string &ad) { return basla(DUYURU).ham(k.acik, 32).metin(ad).b; }
 bool duyuruOku(const uint8_t *p, size_t n, Duyuru &d) { Oku o{p, n}; uint8_t t; if (!basi(o, t) || t != DUYURU || !o.ham(d.acik, 32)) return false; d.ad = o.metin(); return o.ol; }
+Bayt arama() { return basla(ARAMA).b; }
+bool aramaMi(const uint8_t *p, size_t n) { Oku o{p, n}; uint8_t t; return basi(o, t) && t == ARAMA; }
 bool selamMi(const uint8_t *p, size_t n) { Oku o{p, n}; uint8_t t; return basi(o, t) && t == SELAM; }
 
 // ============================================================ Verici
@@ -108,7 +110,7 @@ void Verici::paket(const uint8_t *p, size_t n, uint64_t us) {
             kuyruk_ += (float(kuy) / 10 - kuyruk_) * .5f; kayip_ += (float(kay) / 1000 - kayip_) * .2f;
             // Hız: sıra oluşuyorsa hemen indir, yol açıksa yavaşça çıkar
             if ((kuyruk_ > 12 || kayip_ > .08f) && us - sonDus_ > 150000) { hiz_ = std::max(alt_, hiz_ * (kuyruk_ > 40 ? .6 : .82)); sonDus_ = sonHiz_ = us; }
-            else if (kuyruk_ < 6 && kayip_ < .03f && us - sonDus_ > 1500000 && us - sonHiz_ > 250000) { hiz_ = std::min(ust_, hiz_ * 1.04); sonHiz_ = us; }
+            else if (giden_ > hiz_ * .5 && kuyruk_ < 6 && kayip_ < .03f && us - sonDus_ > 1500000 && us - sonHiz_ > 250000) { hiz_ = std::min(ust_, hiz_ * 1.04); sonHiz_ = us; }
         } else if (t == ISTE) {
             uint32_t kare = o.al<uint32_t>(); int k = o.al<uint8_t>();
             for (const Giden &g : eski_) if (g.no == kare && us - g.us < 200000) for (int i = 0; i < k; i++) { uint16_t s = o.al<uint16_t>(); if (o.ol && s < g.p.size()) { Bayt y = g.p[s]; uint32_t z = uint32_t(us); memcpy(&y[10], &z, 4); y[9] |= 2; sifreli(y); } }
@@ -143,6 +145,7 @@ bool Verici::kareIste(uint64_t us) {
 bool Verici::anahtarIste() { bool a = anahtar_; anahtar_ = false; return a; }
 void Verici::kare(const uint8_t *v, size_t n, bool anahtar, uint64_t yak, uint64_t us) {
     if (durum_ != BAGLI || !n) return;
+    gidBayt_ += n; if (us - gidUs_ > 500000) { giden_ = double(gidBayt_) * 8e6 / double(us - gidUs_); gidBayt_ = 0; gidUs_ = us; }   // boş yolun hızı bilinemez: kullanılmayan hız artırılmaz
     if (anahtar) { sira_.clear(); sonAnahtar_ = us; }
     Giden g; g.no = ++kareNo_; g.us = us; size_t top = (n + PARCA - 1) / PARCA; if (top > 4000) return;
     for (size_t i = 0; i < top; i++) {

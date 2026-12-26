@@ -19,7 +19,9 @@ final class Ekran implements GLSurfaceView.Renderer {
     private final Activity a;
     private float inX, inY;      // inç başına piksel
 
-    Ekran(Activity a) { this.a = a; }
+    private final Goruntu goruntu;
+
+    Ekran(Activity a, Goruntu g) { this.a = a; goruntu = g; }
 
     GLSurfaceView kur() {
         Window w = a.getWindow();
@@ -70,10 +72,11 @@ final class Ekran implements GLSurfaceView.Renderer {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 
-    @Override public void onSurfaceCreated(GL10 g, EGLConfig c) { Kopru.grafikHazir(); }
+    @Override public void onSurfaceCreated(GL10 g, EGLConfig c) { Kopru.grafikHazir(); goruntu.grafikHazir(); }
     @Override public void onSurfaceChanged(GL10 g, int en, int boy) { Kopru.ekran(en, boy, en / inX * 0.0254f, boy / inY * 0.0254f); }
     @Override public void onDrawFrame(GL10 g) {
         Calendar t = Calendar.getInstance();
+        goruntu.cizimdenOnce();
         Kopru.ciz(System.nanoTime() * 1e-9, t.get(Calendar.HOUR_OF_DAY), t.get(Calendar.MINUTE));
         final byte[] k = Kopru.kayitAl();
         if (k != null) new Thread(() -> Kayit.yaz(a.getApplicationContext(), k), "kayit").start();

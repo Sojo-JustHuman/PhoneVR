@@ -15,6 +15,7 @@ public final class AnaEkran extends Activity {
     private Sensorler sensorler;
     private Ekran ekran;
     private Kamera kamera;
+    private Goruntu goruntu;
     private boolean onde;
 
     @Override protected void onCreate(Bundle b) {
@@ -29,7 +30,9 @@ public final class AnaEkran extends Activity {
             return;
         }
         Kopru.kur(getApplicationContext().getAssets(), getFilesDir().getAbsolutePath());
-        ekran = new Ekran(this);
+        Kopru.telefonAdi(android.os.Build.MODEL);
+        goruntu = new Goruntu(this);
+        ekran = new Ekran(this, goruntu);
         yuzey = ekran.kur();
         setContentView(yuzey);
         kamera = new Kamera(this, new Eller(getApplicationContext().getAssets()));
@@ -43,9 +46,9 @@ public final class AnaEkran extends Activity {
     @Override protected void onResume() {
         super.onResume();
         onde = true;
-        if (yuzey != null) { yuzey.onResume(); sensorler.ac(); if (izinli()) kamera.ac(); }
+        if (yuzey != null) { yuzey.onResume(); sensorler.ac(); goruntu.ac(); if (izinli()) kamera.ac(); }
     }
-    @Override protected void onPause() { onde = false; if (yuzey != null) { kamera.kapat(); sensorler.kapat(); yuzey.onPause(); } super.onPause(); }
+    @Override protected void onPause() { onde = false; if (yuzey != null) { kamera.kapat(); Kopru.arkaPlan(); goruntu.kapat(); sensorler.kapat(); yuzey.onPause(); } super.onPause(); }
     @Override public void onWindowFocusChanged(boolean o) { super.onWindowFocusChanged(o); if (o && ekran != null) ekran.cubuklariGizle(); }
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (yuzey != null && e.getAction() == MotionEvent.ACTION_DOWN) Kopru.sec();

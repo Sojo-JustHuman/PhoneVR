@@ -2,9 +2,9 @@
 
 Telefonu karton bir gözlüğe takınca açılan, açık kaynak bir VR evi. Hedef: pahalı bir başlık alamayanların da kendi evi, elleri ve oyunları olan bir VR sistemi kullanabilmesi.
 
-**Durum:** v0.8. Ev, kafa takibi, mercek ayarı, kamerayla eller ve odada hareket (6DoF) telefonda çalışır. 6DoF açılmadan önce uygulama telefonu ölçer, yetmezse 3DoF ile devam eder. Bilgisayar bağlantısı henüz yok.
+**Durum:** v0.9. Ev, kafa takibi, mercek ayarı, kamerayla eller ve odada hareket (6DoF) telefonda çalışır. 6DoF açılmadan önce uygulama telefonu ölçer, yetmezse 3DoF ile devam eder. Bilgisayar ekranı kablosuz olarak eve gelir ve elle kullanılır (ilk sürüm).
 
-**Gizlilik:** Kamera yalnızca elleri bulmak için kullanılır. Uygulamanın internet izni yoktur, görüntü kaydedilmez. Sorun arama kaydı (İndirilenler/avuc_kayit) yalnızca sayı içerir: sensör değerleri ve nokta koordinatları.
+**Gizlilik:** Kamera yalnızca elleri bulmak için kullanılır. Kamera görüntüsü telefondan çıkmaz ve kaydedilmez. Ağ izni yalnızca izin verdiğin bilgisayara ev ağı içinden bağlanmak içindir; aktarım şifrelidir, sunucumuz yoktur. Sorun arama kaydı (İndirilenler/avuc_kayit) yalnızca sayı içerir: sensör değerleri ve nokta koordinatları.
 
 ## Kurallar
 
@@ -39,5 +39,7 @@ GitHub'a her gönderimde APK kendiliğinden derlenir ve **Releases** sayfasında
 El modelleri (`varliklar/*.tflite`): Google MediaPipe Hands, Apache 2.0.
 
 El biçimi (`araclar/kaynak/el.glb`): WebXR Input Profiles, MIT (`notlar/el-modeli-MIT.txt`).
+
+Şifreleme: Monocypher (BSD-2/CC0, `ucuncu/monocypher`).
 
 Yazı tipi: Fira Sans (SIL Open Font License, `notlar/FiraSans-OFL.txt`).

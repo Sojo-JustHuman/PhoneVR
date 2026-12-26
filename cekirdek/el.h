@@ -30,6 +30,7 @@ struct El {
     V3 isaret{0, 0, 0};             // işaret ışını için avuç ortası: yönü az gecikmeli, uzaklığı çok sakin
     float tutma = 0;                // 0 açık, 1 parmaklar birleşik
     bool tutuyor = false;
+    bool orta = false;              // baş ve orta parmak birleşik (işaret parmağı açıkken)
 };
 
 class ElMotoru {
@@ -51,7 +52,7 @@ class ElMotoru {
         float taraf = 0;                // + sağ, - sol: biriken kanıt (kare sayısı gibi)
         bool sag = true;
         Suzgec yon[2], uzak{1.0f, 8}, uzakIsaret{.35f, 1.5f}, bicim[63];
-        bool tutuyor = false;
+        bool tutuyor = false, orta = false;
         int64_t ns = 0;
         Takip();
     };

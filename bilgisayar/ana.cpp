@@ -71,6 +71,7 @@ struct Sunucu {
         while (!dur) {
             s.bekle(1); uint64_t us = simdiUs(); Adres kim; int n; std::lock_guard<std::mutex> l(k);
             for (int i = 0; i < 64 && (n = s.al(buf, sizeof buf, kim)) > 0; i++) {
+                if (aramaMi(buf, size_t(n))) { if (v.durum() == Verici::BOS) s.yolla(duy.data(), duy.size(), kim); continue; }
                 if (selamMi(buf, size_t(n))) { if (v.durum() == Verici::BOS || v.durum() == Verici::TANISMA || kim == tel) tel = kim; else continue; }
                 else if (!(kim == tel)) continue;
                 v.paket(buf, size_t(n), us);

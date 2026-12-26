@@ -28,6 +28,10 @@ int main(int n, char **a) {
     float R = .0174533f, sure = n > 7 ? atof(a[7]) : 0;
     e.yonuSabitle(donusten({0, float(atof(a[5])) * -R, 0}) * donusten({float(atof(a[6])) * R, 0, 0}));
     if (const char *q = getenv("SAYFA")) e.denemeHareket(atoi(q), getenv("ILER") ? float(atof(getenv("ILER"))) : .6f);
+    if (const char *q = getenv("PC")) {                 // bilgisayar ekranı: PC=3 [RESIM=1920x1080 ham rgba]
+        e.denemePc(atoi(q), 1920, 1080);
+        if (const char *w = getenv("RESIM")) { std::ifstream f(w, std::ios::binary); std::vector<char> b((std::istreambuf_iterator<char>(f)), {}); GLuint v; glGenTextures(1, &v); glBindTexture(GL_TEXTURE_2D, v); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1920, 1080, 0, GL_RGBA, GL_UNSIGNED_BYTE, b.data()); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); float m[16] = {1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1}; e.videoDoku(v, GL_TEXTURE_2D, m); }
+    }
     double z = 5; int s = atoi(a[4]);
     e.ciz(z, s, 24); e.ciz(z, s, 24);
     std::vector<El> el;

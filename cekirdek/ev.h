@@ -36,6 +36,13 @@ class Ev {
     void konumKaresi(const uint8_t *y, int en, int boy, int satir, float odak, int sensorAcisi, float satirSn, int64_t ns);
     void telefonBilgi(const std::string &);           // kaydın başına yazılır: model, kamera özellikleri
     std::vector<uint8_t> kayitAl();                   // saklanacak sorun arama kaydı (boşsa yok). Görüntü içermez
+    // Bilgisayar ekranı. Çözücü iş parçacığı kareleri buradan alır; çizim iş parçacığı dokuyu bildirir
+    void telefonAdi(const std::string &);
+    bool videoAl(std::vector<uint8_t> &h264, bool &anahtar, int &en, int &boy, int ms);
+    void videoSifirla();                              // çözücü yeniden kuruldu: tam kare gerek
+    void videoDoku(unsigned doku, unsigned hedef, const float *matris);   // matris null: görüntü yok
+    void arkaPlan();                                  // uygulama arkaya geçti
+    void denemePc(int durum, int en, int boy);        // yalnızca görüntü denemesi
     bool konumAcik();                                 // odak sabitlensin mi
 
     void sec();                                       // ekrana dokunma / kumanda tuşu: beklemeden seç

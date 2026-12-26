@@ -1,5 +1,6 @@
 #include "ev.h"
 #include "el_iskelet.h"
+#include "bilgisayar.h"
 #include "hareket.h"
 #include "doku.h"
 #include "sahne.h"
@@ -114,8 +115,17 @@ void main(){ vec3 n=normalize(vn), g=normalize(goz-vp), l=normalize(isikY-vp);
   r=mix(r,vec3(1.0,0.72,0.30),smoothstep(0.024,0.004,u)*tutma);
   float a=smoothstep(0.074,0.040,vb.y)*gorunur*(0.93+0.07*k); c=vec4(r*a,a); })";
 
-enum Sayfa { ANA, AYAR, OLCUM, SONUC };
-enum Dugme { YOK, BILGISAYAR, ISIK, GOZLUK, ORTALA, KAYIT, HAREKET, TAMAM, VAZGEC, GERI, VARSAYILAN, AZ0 = 100, COK0 = 200 };
+// Bilgisayar ekranı. HARICI: Android'in video dokusu; değilse sıradan doku (denemeler)
+const char *VIDEO_V = R"(#version 300 es
+layout(location=0) in vec2 p; uniform mat4 M, D; uniform vec4 b; out vec2 uv;
+void main(){ uv=(D*vec4(p.x*0.5+0.5,p.y*0.5+0.5,0.0,1.0)).xy; gl_Position=M*vec4(b.x+p.x*b.z,b.y+p.y*b.w,0.0,1.0); })";
+const char *VIDEO_F = R"(
+precision highp float; in vec2 uv; out vec4 c;
+// Yazılar uzaktan titremesin: piksel başına dört örnek
+void main(){ vec2 x=dFdx(uv), y=dFdy(uv); vec3 r=texture(d,uv+x*0.125+y*0.375).rgb+texture(d,uv-x*0.125-y*0.375).rgb+texture(d,uv+x*0.375-y*0.125).rgb+texture(d,uv-x*0.375+y*0.125).rgb; c=vec4(r*0.25,1.0); })";
+
+enum Sayfa { ANA, AYAR, OLCUM, SONUC, PC };
+enum Dugme { YOK, BILGISAYAR, ISIK, GOZLUK, ORTALA, KAYIT, HAREKET, TAMAM, VAZGEC, KES, TEKRAR, GERI, VARSAYILAN, PC0 = 50, AZ0 = 100, COK0 = 200 };
 struct Alan { int id; float x, y, en, boy; bool acik, tekrar; };
 
 uint32_t sonrakiHarf(const char *&s) {                  // UTF-8
@@ -143,6 +153,7 @@ struct EvEli {
     struct { double t = -1; float x = 0, y = 0; } iz[16]; int izN = 0;   // işaretin son yerleri
     bool panelde = false; float bx = 0, by = 0, kx = 0, ky = 0; bool kitli = false, oncekiPanel = false;
     float basiliSure = 0;
+    bool orta = false, oncekiOrta = false; float ortaY = 0, ham = 0; bool kaydi = false;   // sağ tık / kaydırma
 };
 
 struct Ev::Ic {
@@ -157,6 +168,13 @@ struct Ev::Ic {
     int hKayit = 0; float hTaban = 60, kameraSure = 0; bool hAcildi = false;   // kayıt: 0 hiç ölçülmedi, 1 tam, 2 hafif, 3 uygun değil, 4 kapatıldı
     float maske[2][3]; int maskeN = 0;                  // ellerin görüntüdeki yeri (kilit altında)
     int denemeSayfa = -1; float denemeIler = 0;
+    Bilgisayar pc; ag::Kimlik pcKimlik{}; bool pcKimlikVar = false; std::string pcSon; bool pcOtoDene = true; ag::Girdi pcGir; float pcEn = 2.2f, pcSag = 0; bool pcSol = false; double pcBas = 0;
+    std::vector<Bilgisayar::Bulunan> pcListe; Bilgisayar::Bilgi pcB; std::string telefonAdi = "Telefon";
+    GLuint vP = 0, vVao = 0, vVbo = 0, vDoku = 0; GLenum vHedef = 0; float vMat[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}; bool vVar = false;
+    bool pcEkran() const { return sayfa == PC && pcB.durum == ag::Alici::BAGLI; }
+    float pcBoy() const { return pcB.en > 0 ? pcEn * float(pcB.boy) / float(pcB.en) : pcEn * 9 / 16; }
+    float alanEn() const { return pcEkran() ? pcEn : PANEL_EN; }
+    float alanBoy() const { return pcEkran() ? pcBoy() + .5f : PANEL_BOY; }
     ElMotoru elMotoru;                                  // yalnızca kamera iş parçacığı dokunur
     int64_t elNs = 0; bool elCevir = false; int elEn = 640, elBoy = 480;
     KameraDurumu kamera = KAMERA_YOK;
@@ -186,6 +204,9 @@ struct Ev::Ic {
         if (sscanf(a.c_str(), "gozluk1 %f %f %f %f", &y.mercekAraligi, &y.ekranUzakligi, &y.dikeyKayma, &s) == 4) {
             y.egrilik = s; g = y; duzelt();
         }
+        if (const char *h = strstr(a.c_str(), "kimlik ")) { char x[80]; if (sscanf(h, "kimlik %64s", x) == 1 && ag::onaltiliktan(x, pcKimlik.gizli, 32)) pcKimlikVar = true; }
+        if (const char *h = strstr(a.c_str(), "acik ")) { char x[80]; if (sscanf(h, "acik %64s", x) != 1 || !ag::onaltiliktan(x, pcKimlik.acik, 32)) pcKimlikVar = false; }
+        if (const char *h = strstr(a.c_str(), "pc ")) { char x[80]; if (sscanf(h, "pc %64s", x) == 1) pcSon = x; }
         if (const char *h = strstr(a.c_str(), "hareket1 ")) sscanf(h, "hareket1 %d %f", &hKayit, &hTaban);
     }
     void duzelt() {
@@ -197,7 +218,8 @@ struct Ev::Ic {
     void sakla() {
         char b[128];
         snprintf(b, sizeof b, "gozluk1 %.4f %.4f %.4f %.2f\nhareket1 %d %.1f", g.mercekAraligi, g.ekranUzakligi, g.dikeyKayma, g.egrilik, hKayit, hTaban);
-        pl.ayarYaz(b);
+        std::string s = b; if (pcKimlikVar) s += "\nkimlik " + ag::onaltilik(pcKimlik.gizli, 32) + "\nacik " + ag::onaltilik(pcKimlik.acik, 32); if (!pcSon.empty()) s += "\npc " + pcSon;
+        pl.ayarYaz(s);
     }
 
     // ------------------------------------------------------------ kurulum
@@ -268,7 +290,7 @@ struct Ev::Ic {
         glVertexAttribPointer(3, 4, GL_FLOAT, false, P, (void *)offsetof(PanelKose, par));
         for (int i = 0; i < 4; i++) glEnableVertexAttribArray(i);
 
-        elP = program(pl, EL_V, EL_F);
+        vP = vVao = vVbo = 0; vVar = false; elP = program(pl, EL_V, EL_F);
         glGenVertexArrays(1, &elVao); glBindVertexArray(elVao);
         v = pl.varlikOku("el.ham");                      // 25 eklem yeri, köşeler (yer, yön, 4 eklem, 4 ağırlık), üçgenler
         int32_t bas[2] = {0, 0};
@@ -387,7 +409,7 @@ struct Ev::Ic {
         yazi(b, .79f, .385f, .1f, SOLUK, 2);
         const char *isikAd = ISIKLAR[isik].ad;
         struct { int id; const char *ad, *alt; bool acik; } K[4] = {
-            {BILGISAYAR, "Bilgisayar", "Sırada, henüz hazır değil", false}, {ISIK, "Işık", isikAd, true},
+            {BILGISAYAR, "Bilgisayar", "Ekranını buraya getir", true}, {ISIK, "Işık", isikAd, true},
             {GOZLUK, "Gözlük ayarı", "Görüntüyü netleştir", true}, {ORTALA, "Önümü ortala", ortalaMesaj > 0 ? "Ortalandı" : "Menü karşına gelsin", true}};
         for (int i = 0; i < 4; i++) {
             float x = i & 1 ? .4075f : -.4075f, y = i & 2 ? -.032f : .192f;
@@ -412,6 +434,63 @@ struct Ev::Ic {
                        : kamera == CALISIYOR ? "Ellerini öne uzat ya da düğmeye bakıp bekle"
                        : kamera == IZIN_YOK ? "Eller için kamera izni gerekli. Şimdilik bakıp bekle" : "Seçmek için düğmeye bakıp bekle";
         yazi(ip, 0, -.418f, .044f, SOLUK, 1);
+    }
+    // ------------------------------------------------------------ bilgisayar
+    void pcAc() {
+        if (!pcKimlikVar) { pcKimlik = ag::kimlikUret(); pcKimlikVar = true; sakla(); }
+        pcOtoDene = true; vVar = false; pcGir = {}; pc.ac(pcKimlik, telefonAdi); sayfa = PC;
+    }
+    void pcSayfasi() {
+        if (denemeSayfa < 0) { pcB = pc.bilgi(); pcListe = pc.liste(); }
+        typedef ag::Alici A;
+        if (pcB.durum == A::BOS && pcOtoDene && !pcSon.empty()) for (auto &b : pcListe) if (ag::onaltilik(b.acik, 32) == pcSon) { pcOtoDene = false; pc.baglan(b); break; }
+        if (pcB.durum == A::BAGLI) {
+            const float h = pcBoy() / 2, y = -h - .13f;
+            kutu(0, 0, pcEn + .04f, pcBoy() + .04f, .02f, rk(0x0b100f)); if (!vVar) yazi("Görüntü bekleniyor", 0, 0, .09f, SOLUK, 1, .01f);
+            dugme(KES, -.62f, y, .42f, .13f); yazi("Geri dön", -.62f, y, .054f, YAZI, 1);
+            dugme(AZ0 + 10, -.2f, y, .16f, .13f, true, true); kutu(-.2f, y, .05f, .011f, .004f, YAZI); dugme(COK0 + 10, .0f, y, .16f, .13f, true, true); kutu(0, y, .05f, .011f, .004f, YAZI); kutu(0, y, .011f, .05f, .004f, YAZI);
+            if (pcB.imlec.gorunur) { float ix = (float(pcB.imlec.x) / 65535 - .5f) * pcEn, iy = (.5f - float(pcB.imlec.y) / 65535) * pcBoy(); kutu(ix, iy, .026f, .026f, .013f, rk(0x000000, .7f), .006f); kutu(ix, iy, .016f, .016f, .008f, rk(0xffffff), .007f); }   // bilgisayarın imleci
+            char q[96]; snprintf(q, sizeof q, "%d kare/sn, bekleme %d ms", pcB.kareSn, int(pcB.kuyrukMs + .5f)); kutu(.55f, y, .8f, .1f, .03f, ZEMIN); yazi(q, .55f, y, .046f, SOLUK, 1);
+            return;
+        }
+        yazi("Bilgisayar", -.79f, .385f, .1f, YAZI); dugme(KES, -.54f, -.375f, .51f, .13f); yazi("Geri dön", -.54f, -.375f, .054f, YAZI, 1);
+        if (pcB.durum == A::TANISMA || pcB.durum == A::ONAY) {
+            yazi(pcB.durum == A::ONAY ? "Bilgisayarda bu kod çıktıysa Evet'e bas" : "Bağlanıyor", 0, .2f, .06f, SOLUK, 1); if (pcB.durum == A::ONAY) yazi(pcB.kod.c_str(), 0, .0f, .26f, VURGU, 1);
+            yazi(pcB.ad.c_str(), 0, -.2f, .05f, SOLUK, 1);
+        } else if (pcB.durum == A::REDDEDILDI || pcB.durum == A::KOPTU) {
+            yazi(pcB.durum == A::KOPTU ? "Bağlantı koptu" : "Bilgisayarda izin verilmedi", 0, .12f, .08f, VURGU, 1); yazi(pcB.durum == A::KOPTU ? "Bilgisayardaki Avuç açık mı, aynı ağda mısınız?" : "Bağlanmak istersen yeniden dene", 0, 0, .05f, SOLUK, 1);
+            dugme(TEKRAR, .28f, -.375f, 1.03f, .13f); yazi("Yeniden dene", .28f, -.375f, .054f, YAZI, 1);
+        } else if (pcListe.empty()) {
+            yazi("Bilgisayar aranıyor", 0, .15f, .08f, YAZI, 1); yazi("Bilgisayarında Avuç Bilgisayar'ı aç.", 0, .02f, .052f, SOLUK, 1); yazi("İkisi de aynı kablosuz ağda olmalı.", 0, -.06f, .052f, SOLUK, 1);
+        } else {
+            for (size_t i = 0; i < pcListe.size() && i < 3; i++) { float y = .2f - float(i) * .17f; dugme(PC0 + int(i), 0, y, 1.59f, .15f); simge(BILGISAYAR, -.7f, y, VURGU); yazi(pcListe[i].ad.c_str(), -.6f, y, .064f, YAZI); yazi(pcListe[i].adres.c_str(), .75f, y, .044f, SOLUK, 2); }
+        }
+    }
+    // Elin gösterdiği yer ve parmaklar -> fare
+    void pcGirdi(EvEli *e, bool panelde, float bx, float by, bool dok, double t) {
+        const float w = pcEn / 2, h = pcBoy() / 2; bool ic = panelde && std::fabs(bx) <= w && std::fabs(by) <= h;
+        ag::Girdi g = pcGir; g.var = ic || pcSol;
+        if (ic || pcSol) { g.x = uint16_t(sikistir((bx / w + 1) / 2, 0, 1) * 65535); g.y = uint16_t(sikistir((1 - by / h) / 2, 0, 1) * 65535); }
+        if (e) {
+            if (e->tutuyor && !e->oncekiTutus && ic) pcSol = true;
+            if (!e->tutuyor) pcSol = false;
+            if (e->orta && !e->oncekiOrta && ic) { e->ortaY = e->ham; e->kaydi = false; pcBas = t; }
+            if (e->orta && ic) {                         // orta parmak: elini yukarı aşağı oynatınca kaydırır
+                g.x = pcGir.x; g.y = pcGir.y; float f = e->ham - e->ortaY; if (!e->kaydi && std::fabs(f) > .06f) { e->kaydi = true; e->ortaY = e->ham; f = 0; }
+                if (e->kaydi) { int k = int(f * 1500); if (k) { g.teker = int16_t(g.teker + k); e->ortaY += float(k) / 1500; } }
+            }
+            if (!e->orta && e->oncekiOrta && !e->kaydi && t - pcBas < 1.2) pcSag = .08f;    // kısa dokunuş: sağ tık
+        } else { pcSol = false; if (dok && ic) pcDokun = .08f; }
+        g.dugme = uint8_t((pcSol || pcDokun > 0 ? 1 : 0) | (pcSag > 0 ? 2 : 0));
+        if (memcmp(&g, &pcGir, sizeof g)) { pcGir = g; pc.girdi(g); }
+    }
+    float pcDokun = 0;
+    void videoCiz(const M4 &T) {
+        if (!vVar || !vDoku) return;
+        if (!vP) { std::string f = vHedef == GL_TEXTURE_2D ? "#version 300 es\nprecision highp float; uniform sampler2D d;" : "#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\nprecision highp float; uniform samplerExternalOES d;"; f += VIDEO_F; vP = program(pl, VIDEO_V, f.c_str());
+            glGenVertexArrays(1, &vVao); glBindVertexArray(vVao); glGenBuffers(1, &vVbo); glBindBuffer(GL_ARRAY_BUFFER, vVbo); const float q[] = {-1, -1, 1, -1, -1, 1, 1, 1}; glBufferData(GL_ARRAY_BUFFER, sizeof q, q, GL_STATIC_DRAW); glVertexAttribPointer(0, 2, GL_FLOAT, false, 0, nullptr); glEnableVertexAttribArray(0); }
+        M4 Z; Z.m[14] = .002f; Z = T * Z; glDisable(GL_BLEND); glUseProgram(vP); glUniformMatrix4fv(glGetUniformLocation(vP, "M"), 1, false, Z.m); glUniformMatrix4fv(glGetUniformLocation(vP, "D"), 1, false, vMat); glUniform4f(glGetUniformLocation(vP, "b"), 0, 0, pcEn / 2, pcBoy() / 2);
+        glActiveTexture(GL_TEXTURE0); glBindTexture(vHedef, vDoku); glBindVertexArray(vVao); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); glEnable(GL_BLEND);
     }
     void olcumSayfasi() {
         TelefonOlcumu::Sebep oda; float il; bool uy, bek; hareket.olcum([&](TelefonOlcumu &o) { bek = o.hal() == TelefonOlcumu::OLC && o.bekliyor(); uy = o.hal() == TelefonOlcumu::UYUM; oda = o.odaKotu(); il = o.ilerleme(); return 0; });
@@ -496,19 +575,24 @@ struct Ev::Ic {
         dugme(KAYIT, .54f, -.375f, .51f, .13f); yazi(kayitMesaj > 0 ? "Saklandı" : "Kaydı sakla", .54f, -.375f, .054f, YAZI, 1);
     }
     void bas(int id) {
-        if (id == ISIK) { onceki = isik; isik = (isik + 1) % 3; gecis = 0; }
+        if (id == BILGISAYAR) pcAc();
+        else if (id == KES) { pc.kapat(); pcB = {}; vVar = false; sayfa = ANA; sakla(); }
+        else if (id == TEKRAR) { pc.kes(); pcB = {}; pcOtoDene = false; }
+        else if (id >= PC0 && id < PC0 + 3) { size_t i = size_t(id - PC0); if (i < pcListe.size()) { pcSon = ag::onaltilik(pcListe[i].acik, 32); pc.baglan(pcListe[i]); sakla(); } }
+        else if (id == ISIK) { onceki = isik; isik = (isik + 1) % 3; gecis = 0; }
         else if (id == GOZLUK) sayfa = AYAR;
         else if (id == HAREKET) {
             if (hareket.olcum([](TelefonOlcumu &o) { return o.hal(); }) == TelefonOlcumu::ACIK) { hareket.olcum([](TelefonOlcumu &o) { o.kapat(); return 0; }); hKayit = 4; sakla(); }
             else olcumBaslat();
         } else if (id == VAZGEC) { hareket.olcum([](TelefonOlcumu &o) { o.kapat(); return 0; }); sayfa = ANA; hKayit = 4; sakla(); }
-        else if (id == TAMAM) { hareket.olcum([](TelefonOlcumu &o) { o.kapat(); return 0; }); sayfa = ANA; }
+        else if (id == TAMAM) { hareket.olcum([](TelefonOlcumu &o) { o.kapat(); return 0; }); sayfa = pc.acik() ? PC : ANA; }
         else if (id == KAYIT) kayitSakla();
         else if (id == GERI) { sayfa = ANA; sakla(); }
         else if (id == ORTALA) { std::lock_guard<std::mutex> l(kilit); kafa.ortala(); hareket.ortala(); ortalaMesaj = 2; govdeVar = false; }
         else if (id == VARSAYILAN) { g = {}; gozYenile = true; sakla(); }
         else if (id >= AZ0) {
             int i = id % 100; float y = id >= COK0 ? 1.f : -1.f;
+            if (i == 10) { pcEn = sikistir(pcEn + y * .1f, 1.4f, 3.4f); return; }
             if (i == 0) g.mercekAraligi += y * .001f;
             if (i == 1) g.ekranUzakligi -= y * .002f;
             if (i == 2) g.egrilik += y * .1f;
@@ -548,13 +632,13 @@ struct Ev::Ic {
                 h.yaw.dolu = h.pitch.dolu = false; h.oncekiTutus = e.tutuyor;
             }
             isinHedefi(h, e, boyun0 + dondur(y, V3{0, .075f, -.08f} + kam + (e.isaret.z < 0 ? e.isaret : (e.p[0] + e.p[5] + e.p[9] + e.p[13] + e.p[17]) * .2f)), t, boyun);
-            h.sonGorulme = t; h.tutma = e.tutma; h.tutuyor = e.tutuyor;
+            h.sonGorulme = t; h.tutma = e.tutma; h.tutuyor = e.tutuyor; h.orta = e.orta;
         }
         for (int s = 0; s < 2; s++) {
             EvEli &h = eller[s];
             bool var = t - h.sonGorulme < EL_BIRAKMA;
             h.gorunur = sikistir(h.gorunur + (var ? dt / .15f : -dt / .2f), 0, 1);
-            if (!var) h.tutuyor = false;
+            if (!var) h.tutuyor = h.orta = false;
             float a = 1 - std::exp(-dt / .022f);        // ~30/sn gelen eli 60/sn çizerken basamakları yumuşat
             for (int i = 0; i < 21; i++) h.p[i] = h.p[i] + (h.hedef[i] - h.p[i]) * a;
             h.panelde = false;
@@ -569,9 +653,10 @@ struct Ev::Ic {
             // Birleştirmeye başlayınca işareti sabitle, belirgin hareket edince bırak
             if (h.tutma > .45f) { if (!h.kitli) { h.kitli = true; h.kx = h.bx; h.ky = h.by; double en = 0; for (auto &q : h.iz) if (q.t <= t - .10 && q.t > t - .25 && q.t > en) { en = q.t; h.kx = q.x; h.ky = q.y; } if (!h.oncekiPanel) h.kitli = false; } }
             else h.kitli = false;
-            if (h.kitli && std::hypot(x - h.kx, yy - h.ky) < .14f) { x = h.kx; yy = h.ky; }
+            if (h.kitli && std::hypot(x - h.kx, yy - h.ky) < (pcEkran() ? .07f : .14f)) { x = h.kx; yy = h.ky; }
+            h.ham = o.y + d.y * m;
             h.bx = x; h.by = yy;
-            h.panelde = std::fabs(x) < PANEL_EN / 2 + .1f && std::fabs(yy) < PANEL_BOY / 2 + .1f;
+            h.panelde = std::fabs(x) < alanEn() / 2 + .1f && std::fabs(yy) < alanBoy() / 2 + .1f;
             h.oncekiPanel = h.panelde;
         }
     }
@@ -635,7 +720,7 @@ struct Ev::Ic {
         else if (t - sonElPanel > .6 && ileri.z < -.05f) {
             float m = (PANEL.z - gozler.z) / ileri.z;
             bx = gozler.x + ileri.x * m; by = gozler.y + ileri.y * m - PANEL.y;
-            panelde = std::fabs(bx) < PANEL_EN / 2 + .12f && std::fabs(by) < PANEL_BOY / 2 + .12f;
+            panelde = std::fabs(bx) < alanEn() / 2 + .12f && std::fabs(by) < alanBoy() / 2 + .12f;
         }
         int yeni = YOK; bool tekrar = false;
         float enYakin = elle ? .05f : .006f;            // elle nişanda düğmenin biraz dışı da sayılır, seçili düğme kolay bırakılmaz
@@ -652,7 +737,8 @@ struct Ev::Ic {
             else if (e.tutuyor && yeni && tekrar) { e.basiliSure += dt; if (e.basiliSure > .55f) { e.basiliSure -= .12f; dok = true; } }
             sure = 0;
         }
-        for (EvEli &e : eller) e.oncekiTutus = e.tutuyor;
+        pcSag -= dt; pcDokun -= dt; if (pcEkran()) { bool ekranda = panelde && !yeni; pcGirdi(elle ? &eller[etkin] : nullptr, ekranda || pcSol, bx, by, dok, t); if (ekranda) dok = false; }
+        for (EvEli &e : eller) { e.oncekiTutus = e.tutuyor; e.oncekiOrta = e.orta; }
         if (yeni && ((!kilitli && sure >= BEKLEME) || dok)) { bas(yeni); sure = 0; kilitli = !tekrar; if (sayfa == AYAR && yeni == GOZLUK) kilitli = true; }
 
         k.clear(); alan.clear();
@@ -661,8 +747,8 @@ struct Ev::Ic {
             float x = -.21f + i * .14f, z = -2.82f + (i & 1) * .05f, h = .5f - (i == 0 || i == 3) * .12f, uv[4] = {-1, 0, 1, 1}, par[4] = {float(i), 0, 0, 3};
             dort(x - .17f, .1f - PANEL.y, x + .17f, .1f + h - PANEL.y, z - PANEL.z, YAZI, uv, par);
         }
-        kutu(0, 0, PANEL_EN, PANEL_BOY, .05f, ZEMIN);
-        if (sayfa == ANA) anaSayfa(saat, dk); else if (sayfa == AYAR) ayarSayfasi(); else if (sayfa == OLCUM) olcumSayfasi(); else sonucSayfasi();
+        if (!pcEkran()) kutu(0, 0, PANEL_EN, PANEL_BOY, .05f, ZEMIN);
+        if (sayfa == ANA) anaSayfa(saat, dk); else if (sayfa == AYAR) ayarSayfasi(); else if (sayfa == OLCUM) olcumSayfasi(); else if (sayfa == PC) pcSayfasi(); else sonucSayfasi();
         kafes(kay);
         if (elle) {                                     // elden panele ışın ve işaret
             const EvEli &e = eller[etkin];
@@ -702,7 +788,7 @@ struct Ev::Ic {
             odaCiz(M, W, L, A, ab);
 
             M4 T; T.m[12] = PANEL.x; T.m[13] = PANEL.y; T.m[14] = PANEL.z; T = M * T;
-            glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
+            glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); if (pcEkran()) videoCiz(T); glDepthMask(GL_FALSE);
             glUseProgram(panel); glUniformMatrix4fv(glGetUniformLocation(panel, "M"), 1, false, T.m);
             glUniform1f(glGetUniformLocation(panel, "zaman"), tt); glUniform1i(glGetUniformLocation(panel, "yazi"), 0);
             glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, dYazi);
@@ -752,6 +838,12 @@ void Ev::konumKaresi(const uint8_t *y, int en, int boy, int satir, float odak, i
 }
 void Ev::telefonBilgi(const std::string &s) { ic->hareket.telefonBilgi(s); }
 std::vector<uint8_t> Ev::kayitAl() { std::lock_guard<std::mutex> l(ic->kilit); return std::move(ic->kayitCikan); }
+void Ev::telefonAdi(const std::string &s) { ic->telefonAdi = s; }
+bool Ev::videoAl(std::vector<uint8_t> &v, bool &a, int &en, int &boy, int ms) { if (!ic->pc.kareAl(v, a, ms)) return false; auto b = ic->pc.bilgi(); en = b.en; boy = b.boy; return true; }
+void Ev::videoSifirla() { ic->pc.cozucuSifirlandi(); }
+void Ev::videoDoku(unsigned d, unsigned hedef, const float *m) { ic->vDoku = d; ic->vHedef = hedef; if (m) memcpy(ic->vMat, m, 64); ic->vVar = m != nullptr; }
+void Ev::arkaPlan() { ic->pc.kes(); }
+void Ev::denemePc(int durum, int en, int boy) { ic->denemeSayfa = PC; ic->pcB.durum = ag::Alici::Durum(durum); ic->pcB.en = en; ic->pcB.boy = boy; ic->pcB.kod = "4821"; ic->pcB.ad = "SALON"; ic->pcB.kareSn = 60; ic->pcB.kuyrukMs = 3; ic->pcListe.resize(1); ic->pcListe[0].ad = "SALON"; ic->pcListe[0].adres = "192.168.1.20"; }
 bool Ev::konumAcik() { return ic->hareket.olcum([](TelefonOlcumu &o) { return o.kamerayiSabitle(); }); }
 void Ev::denemeHareket(int s, float i) { ic->denemeSayfa = s; ic->denemeIler = i; }
 void Ev::kameraDurumu(KameraDurumu d) { std::lock_guard<std::mutex> l(ic->kilit); ic->kamera = d; }

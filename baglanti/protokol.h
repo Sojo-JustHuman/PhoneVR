@@ -43,6 +43,8 @@ struct Girdi { uint16_t x = 0, y = 0; uint8_t dugme = 0; bool var = false; int16
 Bayt duyuru(const Kimlik &, const std::string &ad);
 struct Duyuru { uint8_t acik[32]; std::string ad; };
 bool duyuruOku(const uint8_t *, size_t, Duyuru &);
+Bayt arama();                                               // telefon: orada bilgisayar var mı?
+bool aramaMi(const uint8_t *, size_t);
 bool selamMi(const uint8_t *, size_t);                      // yeni bağlantı isteği mi
 
 // ------------------------------------------------------------ bilgisayar tarafı
@@ -81,7 +83,7 @@ class Verici {
     int en_ = 0, boy_ = 0; Imlec im_; bool imYeni_ = false; Girdi gir_;
     uint32_t kareNo_ = 0, onay_ = 0; bool anahtar_ = true; uint64_t sonAnahtar_ = 0;
     std::deque<Giden> eski_; std::deque<Bayt> sira_; double kredi_ = 0; uint64_t krediUs_ = 0;
-    double hiz_ = 12e6, alt_ = 1.5e6, ust_ = 40e6; uint64_t sonHiz_ = 0, sonDus_ = 0; float kuyruk_ = 0, rtt_ = 0, kayip_ = 0; uint64_t sonGeri_ = 0;
+    double hiz_ = 12e6, alt_ = 1.5e6, ust_ = 30e6; double giden_ = 0; uint64_t gidUs_ = 0; size_t gidBayt_ = 0; uint64_t sonHiz_ = 0, sonDus_ = 0; float kuyruk_ = 0, rtt_ = 0, kayip_ = 0; uint64_t sonGeri_ = 0;
 };
 
 // ------------------------------------------------------------ telefon tarafı

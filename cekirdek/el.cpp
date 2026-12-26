@@ -206,6 +206,10 @@ void ElMotoru::eklemIsle(const float *e, float varlik, float sag, const float *w
     el.tutma = sikistir((.060f - d) / (.060f - .026f), 0, 1);
     if (t.tutuyor ? d > .040f : d < .026f) t.tutuyor = !t.tutuyor;
     el.tutuyor = t.tutuyor;
+    const float bo = std::max(boy(P[0] - P[9]) / .09f, .5f), d2 = boy(P[4] - P[12]) / bo;
+    if (t.orta ? d2 > .042f : d2 < .027f && d > .040f && !t.tutuyor) t.orta = !t.orta;
+    if (t.tutuyor) t.orta = false;
+    el.orta = t.orta;
     if (!cikti_.empty() && cikti_[0].sag == el.sag) {                         // ikisi de aynı taraf olamaz
         if (std::fabs(t.taraf) < std::fabs(ciktiTaraf_[0])) el.sag = !el.sag; else cikti_[0].sag = !cikti_[0].sag;
     }

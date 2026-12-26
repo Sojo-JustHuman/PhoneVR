@@ -22,5 +22,10 @@ final class Kopru {
     static native boolean konumAcik();
     static native void telefonBilgi(String s);
     static native byte[] kayitAl();                  // saklanacak sorun arama kaydı ya da null
+    static native void telefonAdi(String ad);
+    static native int videoAl(ByteBuffer h264, int[] bilgi, int ms);     // boy ya da 0; bilgi: tam kare mi, en, boy
+    static native void videoSifirla();
+    static native void videoDoku(int doku, int hedef, float[] matris);
+    static native void arkaPlan();
     private Kopru() {}
 }

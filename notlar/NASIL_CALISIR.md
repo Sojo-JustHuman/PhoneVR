@@ -25,3 +25,9 @@
 **6DoF nasıl sınanıyor** `testler/konum_cek.cpp` evin odasını satır satır çeken, bulanıklaşan, gürültülü bir telefon kamerası gibi kaydeder; `hareket_dene.cpp` bütün zinciri bilinen yolla karşılaştırır. Bu, gerçek telefonun yerini tutmaz ama bozulan bir şeyi hemen gösterir.
 
 **Bakarak seçme (`ev.cpp`)** Bakışın panele değdiği yer hesaplanır. Bir düğmede 1,1 saniye kalırsa seçilir. Ekrana dokunmak ya da kumandada A'ya basmak beklemeden seçer.
+
+**Bilgisayar bağlantısı (`baglanti/`, `bilgisayar/`, `cekirdek/bilgisayar.cpp`)** Bilgisayar programı ekranı Desktop Duplication ile yakalar, ekran kartında H.264'e sıkıştırır ve UDP ile yollar. Telefon ağdaki sırayı ölçer: paketler beklemeye başlarsa hız hemen düşer, yetişmeyen kare hiç yollanmaz, böylece gecikme birikmez. Kaybolan paket birkaç milisaniyede yeniden istenir. Bağlantı kuralları soket bilmez; `testler/ag_dene.cpp` onları yavaş, kayıplı ve donan ağ taklitlerinde sınar.
+
+**Güvenlik** İlk bağlanışta bilgisayar sorar ve iki ekranda aynı dört haneli kod görünür; araya giren biri aynı kodu tutturamaz (telefon anahtarını önceden taahhüt eder). Sonrası X25519 + XChaCha20-Poly1305 ile şifrelidir. İzinler bilgisayardaki pencereden silinebilir.
+
+**Elle fare** Baş ve işaret parmağı sol tık, basılı tutunca sürükleme. Baş ve orta parmak kısa dokunuşta sağ tık, birleşik hâlde eli yukarı aşağı oynatınca kaydırma.

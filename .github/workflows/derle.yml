@@ -31,12 +31,14 @@ jobs:
           Get-Content cikti.txt; Get-Content avuc_gunluk.txt; "cikis $($p.ExitCode)"; Get-Item cikti.h264
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
           ffmpeg -v error -y -i cikti.h264 -vf fps=1 kare%02d.jpg; Get-Item kare*.jpg | Select-Object Name, Length
+          ffmpeg -v error -y -i cikti.h264 -vf "select=eq(n\,120),scale=400:-1" -frames:v 1 -q:v 8 kucuk.jpg; "RESIM " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("kucuk.jpg"))
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-sina, path: "*.txt\n*.jpg" }
 
   derle:
+    needs: windows
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -46,10 +48,13 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q libgles-dev libegl-dev libegl1 libgl1-mesa-dri > /dev/null
           g++ -std=c++17 -O2 testler/test_cekirdek.cpp cekirdek/kafa.cpp cekirdek/el.cpp -o /tmp/test && /tmp/test
-          g++ -std=c++17 -O2 testler/goruntu.cpp cekirdek/*.cpp -lEGL -lGLESv2 -pthread -o /tmp/goruntu
+          gcc -O2 -c ucuncu/monocypher/monocypher.c -o /tmp/mono.o
+          g++ -std=c++17 -O2 testler/ag_dene.cpp baglanti/protokol.cpp /tmp/mono.o -o /tmp/ag && /tmp/ag
+          g++ -std=c++17 -O2 testler/pc_dene.cpp cekirdek/bilgisayar.cpp baglanti/protokol.cpp /tmp/mono.o -pthread -o /tmp/pc && /tmp/pc
+          g++ -std=c++17 -O2 testler/goruntu.cpp cekirdek/*.cpp baglanti/protokol.cpp /tmp/mono.o -lEGL -lGLESv2 -pthread -o /tmp/goruntu
           /tmp/goruntu /tmp/o.ham 1200 540 18 0 0 | tee /tmp/g.txt
           # 6DoF: telefon kaydı üret (çömelme ve etrafa bakma), bütün zinciri bilinen yolla karşılaştır
-          g++ -std=c++17 -O2 testler/konum_cek.cpp cekirdek/*.cpp -lEGL -lGLESv2 -pthread -o /tmp/cek
+          g++ -std=c++17 -O2 testler/konum_cek.cpp cekirdek/*.cpp baglanti/protokol.cpp /tmp/mono.o -lEGL -lGLESv2 -pthread -o /tmp/cek
           g++ -std=c++17 -O2 testler/hareket_dene.cpp cekirdek/hareket.cpp cekirdek/ayarla.cpp cekirdek/konum.cpp cekirdek/kafa.cpp -pthread -o /tmp/dene
           for s in 1 3; do /tmp/cek /tmp/k$s.kay $s 16; done
           # gerçek kullanım: gözlük elde, titreyen eller, ölçümden başlayarak
@@ -74,10 +79,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: Avuc, path: Avuc.apk }
 
+      - uses: actions/download-artifact@v4
+        with: { name: Avuc-Bilgisayar }
+
       # Telefondan hep aynı adresten indirilsin
       - name: Son sürüm sayfası
         if: github.ref_name == 'main' || github.ref_name == 'avuc'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh release delete avuc-son --yes --cleanup-tag || true
-          gh release create avuc-son Avuc.apk --prerelease --title "Avuç (son derleme)" --notes "${GITHUB_SHA::7} - $(git log -1 --format=%s)" --target "$GITHUB_SHA"
+          gh release create avuc-son Avuc.apk Avuc-Bilgisayar.exe --prerelease --title "Avuç (son derleme)" --notes "${GITHUB_SHA::7} - $(git log -1 --format=%s)" --target "$GITHUB_SHA"
