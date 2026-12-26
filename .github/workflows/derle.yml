@@ -52,8 +52,9 @@ jobs:
       - shell: pwsh
         run: |
           Install-WindowsFeature Server-Media-Foundation | Out-Null
-          nuget install OpenXR.Loader -Source https://api.nuget.org/v3/index.json -OutputDirectory paket | Out-Null
-          $y = (Get-ChildItem paket -Recurse -Filter openxr_loader.dll | Where-Object FullName -match 'x64\\release\\bin' | Where-Object FullName -notmatch 'uwp' | Select-Object -First 1).FullName; "yukleyici: $y"
+          git clone -q --depth 1 https://github.com/KhronosGroup/OpenXR-SDK.git sdk
+          cmake -S sdk -B sdk/b -A x64 -DDYNAMIC_LOADER=ON -DBUILD_TESTS=OFF | Select-Object -Last 1; cmake --build sdk/b --config Release --target openxr_loader | Select-Object -Last 1
+          $y = (Get-ChildItem sdk/b -Recurse -Filter openxr_loader.dll | Select-Object -First 1).FullName; "yukleyici: $y"; if (-not $y) { exit 9 }
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
           $kotu = 0; $d = (Resolve-Path xr\deneme.exe).Path
           foreach ($t in @(@('d3d11', "`"$d`" --kucuk"), @('yukleyici', "`"$d`" --kucuk --yukleyici `"$y`""), @('d3d12', "`"$d`" --kucuk --d3d12 --yukleyici `"$y`""))) {
