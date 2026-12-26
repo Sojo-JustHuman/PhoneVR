@@ -32,6 +32,11 @@ int main(int n, char **a) {
         e.denemePc(atoi(q), 1920, 1080);
         if (const char *w = getenv("RESIM")) { std::ifstream f(w, std::ios::binary); std::vector<char> b((std::istreambuf_iterator<char>(f)), {}); GLuint v; glGenTextures(1, &v); glBindTexture(GL_TEXTURE_2D, v); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1920, 1080, 0, GL_RGBA, GL_UNSIGNED_BYTE, b.data()); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); float m[16] = {1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1}; e.videoDoku(v, GL_TEXTURE_2D, m); }
     }
+    if (const char *q = getenv("OYUN")) {               // OYUN=yatay,dikey: bu yönle çizilmiş oyun karesi. Dünyaya bağlı desen; baş nereye dönerse dönsün yerinde durmalı
+        float yw = 0, pt = 0; sscanf(q, "%f,%f", &yw, &pt); Q o = donusten({0, -yw * R, 0}) * donusten({pt * R, 0, 0}); const float fov[2][4] = {{1.4f, 1.1f, 1.2f, 1.2f}, {1.1f, 1.4f, 1.2f, 1.2f}}; std::vector<uint8_t> b(1920 * 1088 * 4);
+        for (int y = 0; y < 1088; y++) for (int x = 0; x < 1920; x++) { int g = x >= 960; const float *f = fov[g]; V3 d = birim(dondur(o, {((float(x % 960) + .5f) / 960) * (f[0] + f[1]) - f[0], f[3] - (float(y) + .5f) / 1088 * (f[2] + f[3]), -1})); uint8_t *k = &b[size_t(y * 1920 + x) * 4]; k[0] = uint8_t(128 + 110 * std::sin(d.x * 9)); k[1] = uint8_t(128 + 110 * std::sin(d.y * 9)); k[2] = uint8_t(g ? 200 : 60); k[3] = 255; }
+        e.denemePc(3, 1920, 1088); GLuint v; glGenTextures(1, &v); glBindTexture(GL_TEXTURE_2D, v); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1920, 1088, 0, GL_RGBA, GL_UNSIGNED_BYTE, b.data()); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); float m[16] = {1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1}; e.videoDoku(v, GL_TEXTURE_2D, m); e.denemeOyun(o, fov);
+    }
     double z = 5; int s = atoi(a[4]);
     e.ciz(z, s, 24); e.ciz(z, s, 24);
     std::vector<El> el;

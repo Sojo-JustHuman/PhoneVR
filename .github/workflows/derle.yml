@@ -80,6 +80,7 @@ jobs:
           g++ -std=c++17 -O2 testler/pc_dene.cpp cekirdek/bilgisayar.cpp baglanti/protokol.cpp /tmp/mono.o -pthread -o /tmp/pc && /tmp/pc
           g++ -std=c++17 -O2 testler/goruntu.cpp cekirdek/*.cpp baglanti/protokol.cpp /tmp/mono.o -lEGL -lGLESv2 -pthread -o /tmp/goruntu
           /tmp/goruntu /tmp/o.ham 1200 540 18 0 0 | tee /tmp/g.txt
+          python3 testler/oyun_dene.py /tmp/goruntu
           # 6DoF: telefon kaydı üret (çömelme ve etrafa bakma), bütün zinciri bilinen yolla karşılaştır
           g++ -std=c++17 -O2 testler/konum_cek.cpp cekirdek/*.cpp baglanti/protokol.cpp /tmp/mono.o -lEGL -lGLESv2 -pthread -o /tmp/cek
           g++ -std=c++17 -O2 testler/hareket_dene.cpp cekirdek/hareket.cpp cekirdek/ayarla.cpp cekirdek/konum.cpp cekirdek/kafa.cpp -pthread -o /tmp/dene
