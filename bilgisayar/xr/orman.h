@@ -40,7 +40,7 @@ struct Oyun {
     Canli c[3]; int ebe = -1; float dokunma = 12, sure = 0; int yakaladi = 0, yakalandi = 0; int ses = 0;      // ebe: -1 kimse, 0..2 canlılar, 3 oyuncu. ses: 1 dokunuş, 2 ebe oldun, 3 yakaladın
     uint32_t h = 12345;
     float rast(float a, float b) { return a + (b - a) * float(Dunya::rast(h) % 10007) / 10007; }
-    Oyun() { for (int i = 0; i < 3; i++) { float w = 2.1f * float(i) - 1; c[i].p = d.cikar({std::sin(w) * 6, .3f, -std::cos(w) * 6}, .24f); c[i].hedef = c[i].p; } }
+    Oyun() { for (int i = 0; i < 3; i++) { float w = 2.1f * float(i) - .15f, q = i ? 6.f : 2.6f; c[i].p = d.cikar({std::sin(w) * q, .3f, -std::cos(w) * q}, .24f); c[i].plan = 4; c[i].hedef = c[i].p; } }
     V3 cevir(V3 q) const { float s = std::sin(yaw), k = std::cos(yaw); return {q.x * k + q.z * s, q.y, -q.x * s + q.z * k}; }
     V3 dunya(V3 q) const { return P + cevir(q - V3{0, 1.5f - GOZ, 0}); }
     V3 basi(V3 bas) const { return dunya(bas); }

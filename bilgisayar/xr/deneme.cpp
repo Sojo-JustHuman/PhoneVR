@@ -152,8 +152,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                     if (oy.ebe == i) for (int j = 0; j < 6; j++) { float a = sure * 2.5f + 1.0472f * float(j); kure1(p + V3{std::sin(a) * .33f, .1f + .05f * std::sin(a * 2), std::cos(a) * .33f}, V3{1, 1, 1} * .017f, {1, .72f, .2f}, 3); }
                 }
                 for (int i = 0; i < 2; i++) if (oy.el[i].var) {   // kendi kolların
-                    const auto &e = oy.el[i]; V3 r = oy.ebe == 3 ? EBE : V3{.22f, .46f, .72f}; float s2 = i ? 1.f : -1.f; V3 omuz = bas + V3{0, -.20f, 0} + V3{-ile.z, 0, ile.x} * (.17f * s2); kapsul(omuz, e.p, .032f, r * .8f); Q q = oq * qq(ep[i].orientation); kure1(e.p, {.030f, .052f, .050f}, r, 2, q);
-                    float ka = et[i] > .6f ? .45f : 1; V3 il = dondur(q, {0, 1, 0}); il = il * -1; for (int j = 0; j < 3; j++) { V3 b0 = e.p + dondur(q, {0, 0, -.034f + .034f * float(j)}) + il * .035f; kapsul(b0, b0 + il * (.055f * ka), .014f, r); kure1(b0 + il * (.055f * ka), V3{1, 1, 1} * .0145f, r); }
+                    const auto &e = oy.el[i]; V3 r = oy.ebe == 3 ? EBE : V3{.22f, .46f, .72f}; float s2 = i ? 1.f : -1.f; V3 omuz = bas + V3{0, -.20f, 0} + V3{-ile.z, 0, ile.x} * (.17f * s2); kapsul(omuz + (e.p - omuz) * .55f, e.p, .017f, r * .8f); Q q = oq * qq(ep[i].orientation); kure1(e.p, {.036f, .062f, .062f}, r, 2, q);
+                    float ka = et[i] > .6f ? .45f : 1; V3 il = dondur(q, {0, 1, 0}); il = il * -1; for (int j = 0; j < 3; j++) { V3 b0 = e.p + dondur(q, {0, 0, -.040f + .040f * float(j)}) + il * .045f; kapsul(b0, b0 + il * (.065f * ka), .018f, r); kure1(b0 + il * (.065f * ka), V3{1, 1, 1} * .0185f, r); }
                     if (e.tut) kure1(e.p + e.n * .06f, V3{1, 1, 1} * .013f, {1, .85f, .4f}, 3);
                 }
             }
