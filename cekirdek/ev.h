@@ -41,6 +41,7 @@ class Ev {
     bool videoAl(std::vector<uint8_t> &h264, bool &anahtar, int &en, int &boy, int ms);
     void videoSifirla();                              // çözücü yeniden kuruldu: tam kare gerek
     void videoDoku(unsigned doku, unsigned hedef, const float *matris);   // matris null: görüntü yok
+    void agBilgi(int mhz, int mbit);                  // kablosuz ağın bandı ve hızı
     void arkaPlan();                                  // uygulama arkaya geçti
     void denemePc(int durum, int en, int boy);        // yalnızca görüntü denemesi
     bool konumAcik();                                 // odak sabitlensin mi

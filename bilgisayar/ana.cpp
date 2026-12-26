@@ -110,7 +110,7 @@ struct Sunucu {
                 // Ekran durunca birkaç kare daha yolla: kalite otursun. Sonra sus
                 bool ist = yeni || an || (tekrar < 8 && us - son > 60000);
                 if (ist && us - son > 14500 && v.kareIste(us)) { gonder = true; anahtar = an; anahtarZorla = false; hiz = v.hiz(); }
-                if (us - olc > 1000000) { kareSn = float(kareSay) * 1e6f / float(us - olc); kareSay = 0; olc = us; if (us - sonGun > 10000000) { sonGun = us; char q[200]; snprintf(q, sizeof q, "%.0f kare/sn, %.1f Mbit, ag %.0f ms, sira %.0f ms, kayip %%%.1f, sikistirma %.1f ms", kareSn, v.hiz() * 1e-6, v.gecikmeMs(), v.kuyrukMs(), v.kayip() * 100, sikMs); gunluk(q); } }
+                if (us - olc > 1000000) { kareSn = float(kareSay) * 1e6f / float(us - olc); kareSay = 0; olc = us; if (us - sonGun > 10000000) { sonGun = us; char q[240]; snprintf(q, sizeof q, "%.0f kare/sn, %.1f Mbit, ag %.0f ms, sira %.0f ms, kayip %%%.1f, sikistirma %.1f ms, telefon %u MHz %u Mbit", kareSn, v.hiz() * 1e-6, v.gecikmeMs(), v.kuyrukMs(), v.kayip() * 100, sikMs, v.agBilgi() >> 16, v.agBilgi() & 0xffff); gunluk(q); } }
             }
             if (!gonder) continue;
             tekrar = yeni ? 0 : tekrar + 1; yeni = false; son = us; bool cik = false;
@@ -177,7 +177,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     int n; LPWSTR *a = CommandLineToArgvW(GetCommandLineW(), &n);
     if (n >= 4 && std::wstring(a[1]) == L"--sina") { AttachConsole(ATTACH_PARENT_PROCESS); return sinama(_wtoi(a[2]), dar(a[3])); }
     CreateMutexW(nullptr, TRUE, L"AvucBilgisayar"); if (GetLastError() == ERROR_ALREADY_EXISTS) { MessageBoxW(nullptr, L"Avu\u00e7 zaten a\u00e7\u0131k.", L"Avu\u00e7", MB_OK); return 0; }
-    gunluk("Avuc Bilgisayar 0.9"); Ayarlar ay; ay.oku(); Sunucu s(ay); sv = &s; HDC d = GetDC(nullptr); int px = GetDeviceCaps(d, LOGPIXELSX); ReleaseDC(nullptr, d);
+    gunluk("Avuc Bilgisayar 0.10"); Ayarlar ay; ay.oku(); Sunucu s(ay); sv = &s; HDC d = GetDC(nullptr); int px = GetDeviceCaps(d, LOGPIXELSX); ReleaseDC(nullptr, d);
     f1 = CreateFontW(-24 * px / 96, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"); f2 = CreateFontW(-15 * px / 96, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     WNDCLASSW wc{}; wc.lpfnWndProc = pencereIs; wc.hInstance = hi; wc.lpszClassName = L"Avuc"; wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION); RegisterClassW(&wc);
     HWND h = CreateWindowW(L"Avuc", L"Avu\u00e7 Bilgisayar", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, CW_USEDEFAULT, CW_USEDEFAULT, 480 * px / 96, 240 * px / 96, nullptr, nullptr, hi, nullptr);

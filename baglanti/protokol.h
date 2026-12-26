@@ -73,6 +73,7 @@ class Verici {
     float gecikmeMs() const { return rtt_; }
     float kuyrukMs() const { return kuyruk_; }
     float kayip() const { return kayip_; }
+    uint32_t agBilgi() const { return ag_; }              // telefonun kablosuz bağı: MHz << 16 | Mbit
   private:
     struct Giden { uint32_t no; uint64_t us; std::vector<Bayt> p; };
     void sifreli(const Bayt &);
@@ -83,7 +84,7 @@ class Verici {
     int en_ = 0, boy_ = 0; Imlec im_; bool imYeni_ = false; Girdi gir_;
     uint32_t kareNo_ = 0, onay_ = 0; bool anahtar_ = true; uint64_t sonAnahtar_ = 0;
     std::deque<Giden> eski_; std::deque<Bayt> sira_; double kredi_ = 0; uint64_t krediUs_ = 0;
-    double hiz_ = 12e6, alt_ = 1.5e6, ust_ = 30e6; double giden_ = 0; uint64_t gidUs_ = 0; size_t gidBayt_ = 0; uint64_t sonHiz_ = 0, sonDus_ = 0; float kuyruk_ = 0, rtt_ = 0, kayip_ = 0; uint64_t sonGeri_ = 0;
+    double hiz_ = 12e6, alt_ = 1.5e6, ust_ = 30e6; double giden_ = 0; uint64_t gidUs_ = 0; size_t gidBayt_ = 0; uint64_t sonHiz_ = 0, sonDus_ = 0; float kuyruk_ = 0, rtt_ = 0, kayip_ = 0; uint64_t sonGeri_ = 0; uint32_t ag_ = 0;
 };
 
 // ------------------------------------------------------------ telefon tarafı
@@ -105,6 +106,8 @@ class Alici {
     int en() const { return en_; }
     int boy() const { return boy_; }
     float kuyrukMs() const { return kuyrukGos_; }
+    float gecikmeMs() const { return rtt_; }                // gidiş dönüş (bilgisayar ölçer)
+    void agBilgi(uint32_t a) { ag_ = a; }
     float mbit() const { return mbit_; }
     int kareSn() const { return kareSn_; }
   private:
@@ -112,11 +115,12 @@ class Alici {
     void sifreli(const Bayt &);
     void video(const uint8_t *, size_t, uint64_t us);
     void ilerlet(uint64_t us);
+    void olc(uint32_t gonderilis, uint64_t us);
     Kimlik kim_, gec_; std::string ad_, kod_; Yolla yolla_; Durum durum_ = BOS; Kanal k_; uint8_t pc_[32], pcGec_[32]; bool acikladi_ = false;
     uint64_t sonPaket_ = 0, sonSelam_ = 0, basla_ = 0;
     std::map<uint32_t, Gelen> kare_; uint32_t son_ = 0; bool anahtarBekle_ = true; uint64_t sonAnahtarIstek_ = 0;
     Imlec im_; int en_ = 0, boy_ = 0; Girdi gir_; bool girYeni_ = false;
-    int64_t baz_[2] = {INT64_MAX, INT64_MAX}; uint64_t bazUs_ = 0; float kuyruk_ = 0, kuyrukGos_ = 0; uint64_t sonGeri_ = 0;
+    int64_t baz_[2] = {INT64_MAX, INT64_MAX}; uint64_t bazUs_ = 0; float kuyruk_ = 0, kuyrukGos_ = 0, rtt_ = 0; int pkt_ = 0; float dilim_[4] = {0, 0, 0, 0}; uint64_t dilimUs_ = 0; uint32_t ag_ = 0; uint64_t sonGeri_ = 0;
     uint32_t yanki_ = 0; uint64_t yankiUs_ = 0; uint32_t gelenSay_ = 0, eksikSay_ = 0;
     uint64_t olcUs_ = 0; size_t olcBayt_ = 0; int olcKare_ = 0; float mbit_ = 0; int kareSn_ = 0;
 };

@@ -27,5 +27,6 @@ final class Kopru {
     static native void videoSifirla();
     static native void videoDoku(int doku, int hedef, float[] matris);
     static native void arkaPlan();
+    static native void agBilgi(int mhz, int mbit);
     private Kopru() {}
 }

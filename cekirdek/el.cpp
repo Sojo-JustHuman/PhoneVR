@@ -188,6 +188,15 @@ void ElMotoru::eklemIsle(const float *e, float varlik, float sag, const float *w
     V3 orta;
     for (int i : {0, 5, 9, 13, 17}) orta = orta + (bic[i] + T) * .2f;
     float hamZ = std::max(-orta.z, .08f), z = t.uzak(hamZ, dt);
+    // Güven denetimi: model yanıldığında çoğunlukla kendi puanı düşer ya da el bir karede imkânsız biçimde değişir.
+    // Öyle karede yer izlenir ama elin biçimi son doğru hâlinde kalır. Değişiklik sürerse (gerçekse) kabul edilir.
+    bool emin = varlik > .8f; float fark = 0, adayFark = 0;
+    for (int i = 0; i < 21; i++) { V3 q = bic[i] + T - orta; if (t.sonVar) fark += boy(q - t.son[i]) / 21; if (t.bekle) adayFark += boy(q - t.aday[i]) / 21; }
+    bool kabul = !t.sonVar || (emin && fark < .020f) || (emin && t.bekle >= 1 && adayFark < .018f) || (emin && t.bekle >= 2) || t.bekle >= 7;
+    if (kabul) { for (int i = 0; i < 21; i++) t.son[i] = bic[i] + T - orta; t.sonVar = true; t.bekle = 0; }
+    else { for (int i = 0; i < 21; i++) { V3 q = bic[i] + T - orta; t.aday[i] = q; bic[i] = t.son[i] + orta - T; } t.bekle++; }
+    t.iyi = emin ? std::min(t.iyi + 1, 30) : std::max(t.iyi - 1, 0);
+    el.emin = kabul && emin;
     float yx = t.yon[0](orta.x / hamZ, dt), yy = t.yon[1](orta.y / hamZ, dt);
     for (int i = 0; i < 21; i++) {
         V3 q = bic[i] + T - orta;
@@ -202,18 +211,21 @@ void ElMotoru::eklemIsle(const float *e, float varlik, float sag, const float *w
 
     el.sag = t.sag;
     el.guven = varlik;
-    float d = boy(P[4] - P[8]) / std::max(boy(P[0] - P[9]) / .09f, .5f);      // el boyuna göre
-    el.tutma = sikistir((.060f - d) / (.060f - .026f), 0, 1);
-    if (t.tutuyor ? d > .040f : d < .026f) t.tutuyor = !t.tutuyor;
-    el.tutuyor = t.tutuyor;
-    const float bo = std::max(boy(P[0] - P[9]) / .09f, .5f), d2 = boy(P[4] - P[12]) / bo;
-    if (t.orta ? d2 > .042f : d2 < .027f && d > .040f && !t.tutuyor) t.orta = !t.orta;
-    if (t.tutuyor) t.orta = false;
-    el.orta = t.orta;
+    // Parmak ölçüleri. Görüntüdeki uzaklık (2B) derinlikten çok daha güvenilirdir; ikisi birlikte sorulur
+    const float ab = std::max(boy(P[0] - P[9]), .05f); auto iki = [&](int a, int b) { return std::hypot(rx[a] - rx[b], ry[a] - ry[b]) * hamZ / .092f; };
+    el.olcu.v[0] = iki(4, 8); el.olcu.v[1] = boy(P[4] - P[8]) / ab; el.olcu.v[2] = std::fabs(P[4].z - P[8].z) / ab;
+    el.olcu.v[3] = boy(P[4] - P[7]) / ab; el.olcu.v[4] = boy(P[8] - P[5]) / ab; el.olcu.v[5] = boy(P[4] - P[5]) / ab;
+    el.tutma = kural_.yakinlik(el.olcu);
+    if (el.emin) {                                       // tek karelik yanlış ne bassın ne bıraksın
+        bool ters = t.tutuyor ? !kural_.tutar(el.olcu, .14f) : kural_.tutar(el.olcu);
+        t.gecis = ters ? t.gecis + 1 : 0; if (t.gecis >= (t.tutuyor ? 3 : 2)) { t.tutuyor = !t.tutuyor; t.gecis = 0; }
+    }
+    el.tutuyor = t.tutuyor; if (el.tutuyor) el.tutma = std::fmax(el.tutma, .9f);
     if (!cikti_.empty() && cikti_[0].sag == el.sag) {                         // ikisi de aynı taraf olamaz
         if (std::fabs(t.taraf) < std::fabs(ciktiTaraf_[0])) el.sag = !el.sag; else cikti_[0].sag = !cikti_[0].sag;
     }
+    sira_++;
+    if (t.iyi < 3 && t.taraf > -20 && t.taraf < 20) return;                   // yeni belirdi: birkaç kare emin olmadan gösterme (duvardaki leke el sanılmasın)
     ciktiTaraf_.push_back(t.taraf);
     cikti_.push_back(el);
-    sira_++;
 }

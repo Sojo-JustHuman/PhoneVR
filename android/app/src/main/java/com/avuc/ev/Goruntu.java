@@ -93,6 +93,14 @@ final class Goruntu {
             catch (RuntimeException e) { if (d > 0) { m.release(); throw e; } m.reset(); }
         }
     }
+    @SuppressWarnings("deprecation")
+    private void agBak() {
+        try {
+            WifiManager w = (WifiManager) c.getSystemService(Context.WIFI_SERVICE);
+            android.net.wifi.WifiInfo i = w != null ? w.getConnectionInfo() : null;
+            if (i != null) Kopru.agBilgi(Math.max(0, i.getFrequency()), Math.max(0, i.getLinkSpeed()));
+        } catch (RuntimeException ignored) {}
+    }
     private static void birak(MediaCodec m) { if (m != null) try { m.release(); } catch (RuntimeException ignored) {} }
 
     private void coz() {
@@ -102,7 +110,9 @@ final class Goruntu {
         ByteBuffer veri = ByteBuffer.allocateDirect(4 << 20);
         int[] b = new int[3];                         // tam kare mi, en, boy
         MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+        long sonAg = 0;
         while (calis) {
+            if (android.os.SystemClock.elapsedRealtime() - sonAg > 2000) { sonAg = android.os.SystemClock.elapsedRealtime(); agBak(); }
             try {
                 if (m != null && kurulan != nesil) { birak(m); m = null; Kopru.videoSifirla(); }
                 int n = Kopru.videoAl(veri, b, m == null ? 50 : 3);

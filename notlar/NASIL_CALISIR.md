@@ -30,4 +30,8 @@
 
 **Güvenlik** İlk bağlanışta bilgisayar sorar ve iki ekranda aynı dört haneli kod görünür; araya giren biri aynı kodu tutturamaz (telefon anahtarını önceden taahhüt eder). Sonrası X25519 + XChaCha20-Poly1305 ile şifrelidir. İzinler bilgisayardaki pencereden silinebilir.
 
-**Elle fare** Baş ve işaret parmağı sol tık, basılı tutunca sürükleme. Baş ve orta parmak kısa dokunuşta sağ tık, birleşik hâlde eli yukarı aşağı oynatınca kaydırma.
+**Elle fare** Baş gösterir, parmaklar tıklar: baş takibi elden çok daha kesindir. Baş ve işaret parmağı birleşince imleç, parmaklar kapanmaya başlamadan önceki yerinde donar; eli oynatınca sürükler. Sağ tık düğmesi bir sonraki tıkı sağ tık yapar, ekranın yanındaki şerit kaydırır. İstenirse "İşaret: el" ile eski ışına dönülür.
+
+**Yanlış okunan el (`el.cpp`)** Model yanıldığında çoğunlukla kendi güven puanı düşer ya da el bir karede imkânsız biçimde değişir. Öyle karelerde yer izlenir ama elin biçimi son doğru hâlinde kalır. Tıklama en az iki emin kare ister.
+
+**Elini tanıt (`el_kural.h`)** Kişi altı kez parmaklarını açıp birleştirir. Arboris'in koşul keşfinden uyarlanan arama, iki grubu ayıran okunabilir eşikleri bulur. Kural, öğrenmede kullanılmamış turlarda sınanır; Wilson alt sınırı yetmezse ya da hazır kuraldan iyi değilse kullanılmaz.

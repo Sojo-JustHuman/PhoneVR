@@ -8,6 +8,7 @@
 #pragma once
 #include "matematik.h"
 #include "suzgec.h"
+#include "el_kural.h"
 #include <cstdint>
 #include <vector>
 
@@ -30,7 +31,8 @@ struct El {
     V3 isaret{0, 0, 0};             // işaret ışını için avuç ortası: yönü az gecikmeli, uzaklığı çok sakin
     float tutma = 0;                // 0 açık, 1 parmaklar birleşik
     bool tutuyor = false;
-    bool orta = false;              // baş ve orta parmak birleşik (işaret parmağı açıkken)
+    ElOlcu olcu;                    // parmak kuralının baktığı ölçüler
+    bool emin = true;               // bu karede el gerçekten okunabildi mi (değilse son doğru hâli korunuyor)
 };
 
 class ElMotoru {
@@ -43,6 +45,7 @@ class ElMotoru {
     // EKLEM:    a = 63 eklem, b = varlık, c = sağ/sol, d = 63 dünya eklemi
     void sonuc(const float *a, const float *b, const float *c, const float *d);
     void bolge(float o[4]) const { const Bolge &b = t_[sira_].b; o[0] = b.x; o[1] = b.y; o[2] = b.boy; o[3] = b.aci; }   // denemeler için
+    void kuralKoy(const ElKural &k) { kural_ = k; }
     const std::vector<El> &eller() const { return cikti_; }
 
   private:
@@ -52,7 +55,8 @@ class ElMotoru {
         float taraf = 0;                // + sağ, - sol: biriken kanıt (kare sayısı gibi)
         bool sag = true;
         Suzgec yon[2], uzak{1.0f, 8}, uzakIsaret{.35f, 1.5f}, bicim[63];
-        bool tutuyor = false, orta = false;
+        bool tutuyor = false; int gecis = 0;         // kural kaç karedir tersini söylüyor
+        V3 son[21], aday[21]; bool sonVar = false; int bekle = 0, iyi = 0;
         int64_t ns = 0;
         Takip();
     };
@@ -60,6 +64,7 @@ class ElMotoru {
     void avucIsle(const float *kutu, const float *puan);
     void eklemIsle(const float *, float, float, const float *);
 
+    ElKural kural_;
     KameraKaresi k_{};
     std::vector<Takip> t_;
     std::vector<El> cikti_;

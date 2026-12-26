@@ -1,24 +1,29 @@
 // Bağlantıyı taklit ağlarda sınar: yavaş, kayıplı, dalgalı ve arada donan kablosuz ağ. Gecikme birikiyor mu?
 #include "../baglanti/protokol.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 using namespace ag;
 struct Hat {                                    // sonsuz sıralı (gecikme biriktiren) kablosuz ağ
-    double mbit; double gecikme, dalga, kayip; std::mt19937 r{5}; double bos = 0; uint64_t donBas = 0, donSon = 0; struct P { uint64_t us; Bayt b; }; std::deque<P> s;
+    double mbit; double gecikme, dalga, kayip; std::mt19937 r{5}; double bos = 0; uint64_t donBas = 0, donSon = 0; struct P { uint64_t us; Bayt b; }; std::deque<P> s; int uyku = 0; double sonPaket = 0, sonV = 0;
     void at(const uint8_t *p, size_t n, uint64_t us) {
         double t = std::max(double(us), bos); if (t >= double(donBas) && t < double(donSon)) t = double(donSon);
         bos = t + double(n + 60) * 8 / mbit; std::uniform_real_distribution<double> u(0, 1);
         if (u(r) < kayip) return;
-        s.push_back({uint64_t(bos + gecikme * 1000 + u(r) * dalga * 1000), Bayt(p, p + n)});
+        double v = bos + gecikme * 1000 + (uyku ? std::pow(u(r), 6) : u(r)) * dalga * 1000;
+        if (uyku && double(us) - sonPaket > 25000) v = std::max(v, std::ceil(v / (uyku * 1000.)) * uyku * 1000.);   // uzun süre paket gelmezse telefonun kartı uyur, bir sonraki uyanışa kadar bekletir
+        if (uyku) { v = std::max(v, sonV); sonV = v; }            // kablosuz ağ sırayı bozmaz, yalnızca geciktirir
+        sonPaket = double(us); s.push_back({uint64_t(v), Bayt(p, p + n)});
     }
     template <class F> void al(uint64_t us, F f) { for (size_t i = 0; i < s.size();) if (s[i].us <= us) { Bayt b = std::move(s[i].b); s.erase(s.begin() + long(i)); f(b.data(), b.size()); } else if (++i > 200) break; }
 };
-struct Sonuc { double ort, p95, enk, mbit; int kare; bool dogru; };
-static Sonuc kos(double mbit, double gec, double dalga, double kayip, bool don, double sure, double mbitSonra = 0) {
+struct Sonuc { double ort, p95, enk, mbit, hiz, rtt, k, ky; int kare; bool dogru; };
+static Sonuc kos(double mbit, double gec, double dalga, double kayip, bool don, double sure, double mbitSonra = 0, int uyku = 0, bool durgun = false) {
     Kimlik kp = kimlikUret(), kt = kimlikUret(); uint64_t us = 1000000; Hat ileri{mbit, gec, dalga, kayip}, geri{50, gec, dalga, kayip};
-    if (don) { ileri.donBas = 6000000; ileri.donSon = 6350000; }
+    ileri.uyku = uyku; if (don) { ileri.donBas = 6000000; ileri.donSon = 6350000; }
     Verici v(kp, [&](const uint8_t *p, size_t n) { ileri.at(p, n, us); }); Alici a(kt, "Deneme", [&](const uint8_t *p, size_t n) { geri.at(p, n, us); });
     std::vector<double> g; std::map<uint32_t, std::pair<uint64_t, Bayt>> giden; uint32_t no = 0; bool dogru = true; size_t bayt = 0; std::mt19937 r(9);
     a.kareGeldi = [&](Alici::Kare &&k) { auto i = giden.find(k.no); if (i == giden.end() || i->second.second != k.v) { dogru = false; return; } if (us > 4000000) g.push_back(double(us - i->second.first) / 1000); bayt += k.v.size(); };
@@ -29,13 +34,13 @@ static Sonuc kos(double mbit, double gec, double dalga, double kayip, bool don, 
         v.tik(us); a.tik(us);
         if (v.durum() == Verici::ONAY) { if (a.kod() != v.kod() || v.kod().size() != 4) dogru = false; kod = true; v.izin(true); }
         if (v.durum() == Verici::BAGLI && us >= sonraki) {
-            sonraki = us + 16666; if (!v.kareIste(us)) continue;
+            sonraki = us + (durgun && us < uint64_t(sure * .6e6) ? 300000 : 16666); if (!v.kareIste(us)) continue;
             bool an = v.anahtarIste(); size_t n = size_t(v.hiz() / 8. / 60 * (an ? 5 : .7 + .6 * double(r() % 1000) / 1000)) + 100;
             Bayt k(n); for (size_t i = 0; i < n; i += 97) k[i] = uint8_t(r()); giden[++no] = {us, k}; if (giden.size() > 400) giden.erase(giden.begin()); v.kare(k.data(), n, an, us, us);
         }
     }
     Sonuc s{}; s.kare = int(double(g.size()) / (sure - 3)); s.dogru = dogru && kod && a.durum() == Alici::BAGLI; if (g.empty()) return s;
-    std::sort(g.begin(), g.end()); for (double x : g) s.ort += x; s.ort /= double(g.size()); s.p95 = g[g.size() * 95 / 100]; s.enk = g.back(); s.mbit = double(bayt) * 8e-6 / sure; return s;
+    std::sort(g.begin(), g.end()); for (double x : g) s.ort += x; s.ort /= double(g.size()); s.p95 = g[g.size() * 95 / 100]; s.enk = g.back(); s.mbit = double(bayt) * 8e-6 / sure; s.hiz = v.hiz() * 1e-6; s.rtt = v.gecikmeMs(); s.k = v.kuyrukMs(); s.ky = v.kayip(); return s;
 }
 int main() {
     int hata = 0;
@@ -45,6 +50,10 @@ int main() {
     for (auto &t : T) {
         Sonuc s = kos(t.m, t.g, t.d, t.k, t.don, 14, t.sonra); bool ol = s.dogru && s.p95 < t.s95 && s.enk < t.sEn && s.kare >= t.kare; hata += !ol;
         printf("%s  %-28s gecikme ort %.0f, %%95 %.0f, en cok %.0f ms, %d kare/sn, %.1f Mbit%s\n", ol ? "tamam" : "HATA ", t.ad, s.ort, s.p95, s.enk, s.kare, s.mbit, s.dogru ? "" : "  BOZUK VERI/ESLESME");
+    }
+    {   // Senin evindeki durum: dalgali ag, uyuyan kart, masaustu cogu zaman duruyor. Hiz en dusukte takili kalmamali
+        Sonuc s = kos(60, 4, 45, .003, false, 16, 0, 100, true); bool ol = s.dogru && s.hiz > 8 && s.p95 < 130 && s.rtt < 90; hata += !ol;
+        printf("%s  %-28s gecikme ort %.0f, %%95 %.0f, en cok %.0f ms, hiz %.1f Mbit, gidis donus %.0f ms\n", ol ? "tamam" : "HATA ", "dalgali + uyuyan kart", s.ort, s.p95, s.enk, s.hiz, s.rtt); if (getenv("AYR")) printf("   son: kuyruk %.0f kayip %.3f\n", s.k, s.ky);
     }
     // Guvenlik: bozuk, tekrar ve yabanci paketler
     Kimlik kp = kimlikUret(), kt = kimlikUret(); std::vector<Bayt> tv, vt; Verici v(kp, [&](const uint8_t *p, size_t n) { vt.push_back({p, p + n}); }); Alici a(kt, "T", [&](const uint8_t *p, size_t n) { tv.push_back({p, p + n}); });

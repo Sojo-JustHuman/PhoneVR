@@ -1,5 +1,6 @@
 // Çekirdeğin ekransız denenebilen kısımları. Derlemede her seferinde çalışır.
 #include "../cekirdek/el.h"
+#include <random>
 #include "../cekirdek/el_iskelet.h"
 #include "../cekirdek/gozluk.h"
 #include "../cekirdek/kafa.h"
@@ -161,6 +162,14 @@ int main() {
         T l = yeni(); { for (int i = 0; i < 60 * 45; i++) { for (int j = 0; j < 4; j++) l.sensor(); if (l.hal() == T::UYUM) l.uyumBitti(true); if (l.istek() && i % 4 == 0) { l.kareGeldi(true); l.konum(6, false, 30, 60); } l.cizim(1 / 60.f); } DENE(l.hal() == T::ACIK, "olcum: los isikta kamera 15 kare verse de telefon suclanmadi"); }
         kos(a, 35, 60, 40, 58, 6, 90, 60); DENE(a.hal() == T::ACIK && a.hafif(), "olcum: isininca once hafife indi");
         kos(a, 45, 60, 40, 35, 6, 90, 60); DENE(a.hal() == T::OLMADI && a.sebep() == T::ISINDI, "olcum: hafif de yetmeyince haber verdi");
+    }
+    {   // Kisiye ozel kural: bu kiside parmaklar degerken bile olculen aralik buyuk; hazir kural kacirir
+        std::mt19937 r(3); std::normal_distribution<float> n(0, 1); std::vector<ElOrnek> a, b, c, d;
+        for (int i = 0; i < 400; i++) { bool p = i / 20 % 2; ElOlcu o; o.v[0] = (p ? .22f : .62f) + .07f * n(r); o.v[1] = (p ? .52f : .95f) + .10f * n(r); o.v[2] = .3f + .15f * n(r); o.v[3] = (p ? .5f : .8f) + .15f * n(r); o.v[4] = .7f + .1f * n(r); o.v[5] = .8f + .1f * n(r); (i / 40 % 2 ? b : a).push_back({o, p}); }
+        ElOgrenme s = elKuralOgren(a, b); ElKural g; bool ok = g.oku(s.kural.yaz().c_str()) && std::fabs(dengeliDogruluk(g, b) - s.yeni) < .02f;
+        DENE(s.kabul && s.yeni > .95f && s.hazir < .7f && ok, "kisisel el kurali: hazir %%%.0f, ogrenilen %%%.0f", s.hazir * 100, s.yeni * 100);
+        for (int i = 0; i < 400; i++) { ElOlcu o; for (float &v : o.v) v = .5f + .2f * n(r); (i % 2 ? d : c).push_back({o, i / 20 % 2 == 1}); }
+        DENE(!elKuralOgren(c, d).kabul, "anlamsiz olcumden kural cikarmadi");
     }
     printf(hata ? "\n%d HATA\n" : "\nHepsi tamam\n", hata);
     return hata != 0;

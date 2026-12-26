@@ -83,3 +83,4 @@ extern "C" JNIEXPORT jint JNICALL Java_com_avuc_ev_Kopru_videoAl(JNIEnv *e, jcla
 J(videoSifirla)(JNIEnv *, jclass) { ev->videoSifirla(); }
 J(videoDoku)(JNIEnv *e, jclass, jint d, jint h, jfloatArray m) { float x[16]; e->GetFloatArrayRegion(m, 0, 16, x); ev->videoDoku(unsigned(d), unsigned(h), x); }
 J(arkaPlan)(JNIEnv *, jclass) { ev->arkaPlan(); }
+J(agBilgi)(JNIEnv *, jclass, jint m, jint h) { ev->agBilgi(m, h); }

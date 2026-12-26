@@ -104,13 +104,14 @@ void Verici::paket(const uint8_t *p, size_t n, uint64_t us) {
         if (t == GERI) {
             uint32_t kare = o.al<uint32_t>(), yanki = o.al<uint32_t>(); uint16_t bekleme = o.al<uint16_t>(), kuy = o.al<uint16_t>(), kay = o.al<uint16_t>();
             Girdi g; g.x = o.al<uint16_t>(); g.y = o.al<uint16_t>(); g.dugme = o.al<uint8_t>(); g.var = o.al<uint8_t>() != 0; g.teker = o.al<int16_t>();
-            uint32_t sira = o.al<uint32_t>(); (void)sira; if (!o.ol) return;
+            uint32_t ag = o.al<uint32_t>(); if (!o.ol) return;
+            ag_ = ag;
             gir_ = g; sonGeri_ = us; if (int32_t(kare - onay_) > 0) onay_ = kare;
             if (yanki) { float r = float(uint32_t(us) - yanki) / 1000 - float(bekleme) / 10; if (r >= 0 && r < 2000) rtt_ += (r - rtt_) * (rtt_ == 0 ? 1.f : .1f); }
             kuyruk_ += (float(kuy) / 10 - kuyruk_) * .5f; kayip_ += (float(kay) / 1000 - kayip_) * .2f;
             // Hız: sıra oluşuyorsa hemen indir, yol açıksa yavaşça çıkar
             if ((kuyruk_ > 12 || kayip_ > .08f) && us - sonDus_ > 150000) { hiz_ = std::max(alt_, hiz_ * (kuyruk_ > 40 ? .6 : .82)); sonDus_ = sonHiz_ = us; }
-            else if (giden_ > hiz_ * .5 && kuyruk_ < 6 && kayip_ < .03f && us - sonDus_ > 1500000 && us - sonHiz_ > 250000) { hiz_ = std::min(ust_, hiz_ * 1.04); sonHiz_ = us; }
+            else if ((giden_ > hiz_ * .5 || hiz_ < 10e6) && kuyruk_ < 8 && kayip_ < .03f && us - sonDus_ > 1500000 && us - sonHiz_ > 250000) { hiz_ = std::min(ust_, hiz_ * (hiz_ < 10e6 ? 1.12 : 1.04)); sonHiz_ = us; }
         } else if (t == ISTE) {
             uint32_t kare = o.al<uint32_t>(); int k = o.al<uint8_t>();
             for (const Giden &g : eski_) if (g.no == kare && us - g.us < 200000) for (int i = 0; i < k; i++) { uint16_t s = o.al<uint16_t>(); if (o.ol && s < g.p.size()) { Bayt y = g.p[s]; uint32_t z = uint32_t(us); memcpy(&y[10], &z, 4); y[9] |= 2; sifreli(y); } }
@@ -159,8 +160,9 @@ void Verici::tik(uint64_t us) {
     if (durum_ == BOS) return;
     if (us - sonPaket_ > (durum_ == TANISMA ? 5000000u : 4000000u)) { bitir(); return; }
     if (durum_ == TANISMA) return;
-    if (us - sonDurum_ > 250000 || (imYeni_ && us - sonDurum_ > 12000)) {
-        sonDurum_ = us; imYeni_ = false; sifreli(Yaz()(uint8_t(DURUM))(uint8_t(durum_ == BAGLI ? 1 : 0))(uint16_t(en_))(uint16_t(boy_))(im_.x)(im_.y)(uint8_t(im_.gorunur)).b);
+    if (us - sonDurum_ > (durum_ == BAGLI ? 15000u : 250000u) || (imYeni_ && us - sonDurum_ > 8000)) {
+        // Bağlıyken hep küçük paketler akar: telefonun kablosuz kartı uyursa her paket 100 ms bekler
+        sonDurum_ = us; imYeni_ = false; sifreli(Yaz()(uint8_t(DURUM))(uint8_t(durum_ == BAGLI ? 1 : 0))(uint16_t(en_))(uint16_t(boy_))(im_.x)(im_.y)(uint8_t(im_.gorunur))(uint32_t(us))(uint16_t(std::min(rtt_ * 10, 65000.f))).b);
     }
     // Paketleri zamana yay: bir anda boşaltılan yüzlerce paketi kablosuz ağ düşürür
     double dt = krediUs_ ? std::min(double(us - krediUs_) * 1e-6, .01) : 0; krediUs_ = us;
@@ -173,6 +175,7 @@ Alici::Alici(const Kimlik &k, const std::string &ad, Yolla y) : kim_(k), ad_(ad)
 void Alici::sifreli(const Bayt &m) { Bayt b = k_.kapat(m); yolla_(b.data(), b.size()); }
 void Alici::baglan(const uint8_t *pc, uint64_t us) {
     kapat(); memcpy(pc_, pc, 32); gec_ = kimlikUret(); durum_ = TANISMA; basla_ = us; sonSelam_ = 0; acikladi_ = false; sonPaket_ = us; kod_.clear();
+    for (float &x : dilim_) x = 0;
     kare_.clear(); son_ = 0; anahtarBekle_ = true; baz_[0] = baz_[1] = INT64_MAX; kuyruk_ = kuyrukGos_ = 0; yanki_ = 0; en_ = boy_ = 0; im_ = {}; gelenSay_ = eksikSay_ = 0;
 }
 void Alici::kapat() { if (k_.acik) for (int i = 0; i < 2; i++) sifreli(Yaz()(uint8_t(HOSCA)).b); k_ = Kanal(); durum_ = BOS; kare_.clear(); }
@@ -184,7 +187,7 @@ void Alici::paket(const uint8_t *p, size_t n, uint64_t us) {
         else if (t == DURUM) {
             uint8_t d = o.al<uint8_t>(); if (d == 2) { durum_ = REDDEDILDI; k_ = Kanal(); return; }
             if (d == 1 && durum_ != BAGLI) durum_ = BAGLI;
-            int e = o.al<uint16_t>(), b = o.al<uint16_t>(); Imlec i; i.x = o.al<uint16_t>(); i.y = o.al<uint16_t>(); i.gorunur = o.al<uint8_t>() != 0; if (o.ol) { en_ = e; boy_ = b; im_ = i; }
+            int e = o.al<uint16_t>(), b = o.al<uint16_t>(); Imlec i; i.x = o.al<uint16_t>(); i.y = o.al<uint16_t>(); i.gorunur = o.al<uint8_t>() != 0; if (o.ol) { en_ = e; boy_ = b; im_ = i; uint32_t g = o.al<uint32_t>(); uint16_t r = o.al<uint16_t>(); if (o.ol) { olc(g, us); yanki_ = g; yankiUs_ = us; rtt_ = float(r) / 10; } }
         } else if (t == HOSCA) { durum_ = KOPTU; k_ = Kanal(); }
         return;
     }
@@ -195,19 +198,24 @@ void Alici::paket(const uint8_t *p, size_t n, uint64_t us) {
     k_ = Kanal(); anahtarlar(s1, s2, s3, kim_.acik, gec_.acik, pc_, pcGec_, k_.giden, k_.gelen, k_.oturum, kod_); k_.acik = true;
     crypto_wipe(s1, 32); crypto_wipe(s2, 32); crypto_wipe(s3, 32); acikladi_ = true; durum_ = ONAY; sonPaket_ = us; sonSelam_ = 0;
 }
+void Alici::olc(uint32_t gon, uint64_t us) {
+    // Ağda bekleme: yolculuk süresinin, son 10-20 saniyenin en kısasına göre fazlası (saat farkı sadeleşir)
+    int64_t yol = int64_t(int32_t(uint32_t(us) - gon));
+    if (us - bazUs_ > 10000000) { baz_[1] = baz_[0]; baz_[0] = INT64_MAX; bazUs_ = us; }
+    baz_[0] = std::min(baz_[0], yol); float k = float(yol - std::min(baz_[0], baz_[1])) / 1000; kuyruk_ = pkt_++ ? std::min(kuyruk_, k) : k;
+    // Son 200 ms'nin en küçüğü: arada hızlı gelen paket varsa yol açıktır, gecikenler yalnızca dalgalanmadır. Hepsi gecikiyorsa sıra vardır
+    if (us - dilimUs_ > 50000) { for (int j = 3; j > 0; j--) dilim_[j] = dilim_[j - 1]; dilim_[0] = k; dilimUs_ = us; } else dilim_[0] = std::min(dilim_[0], k);
+}
 void Alici::video(const uint8_t *p, size_t n, uint64_t us) {
     Oku o{p, n}; uint32_t no = o.al<uint32_t>(); uint16_t s = o.al<uint16_t>(), top = o.al<uint16_t>(); uint8_t b = o.al<uint8_t>(); uint32_t gon = o.al<uint32_t>(); o.al<uint32_t>();
     Imlec i; i.x = o.al<uint16_t>(); i.y = o.al<uint16_t>(); i.gorunur = o.al<uint8_t>() != 0; if (!o.ol || !top || s >= top || top > 4000) return;
     im_ = i; olcBayt_ += n; gelenSay_++;
-    // Ağda bekleme: yolculuk süresinin, son 10-20 saniyenin en kısasına göre fazlası (saat farkı sadeleşir)
-    int64_t yol = int64_t(int32_t(uint32_t(us) - gon));
-    if (us - bazUs_ > 10000000) { baz_[1] = baz_[0]; baz_[0] = INT64_MAX; bazUs_ = us; }
-    baz_[0] = std::min(baz_[0], yol); float k = float(yol - std::min(baz_[0], baz_[1])) / 1000; kuyruk_ = std::max(kuyruk_, k);
+    olc(gon, us);
     if (!(b & 2)) { yanki_ = gon; yankiUs_ = us; }
     if (no <= son_ && son_ - no < 100000) return;
     if (anahtarBekle_ && !(b & 1)) return;
     Gelen &g = kare_[no]; if (g.p.empty()) { g.p.resize(top); g.ilk = us; g.anahtar = b & 1; } if (g.p.size() != top) return;
-    if (g.p[s].empty() && o.n) { g.p[s].assign(o.p, o.p + o.n); g.var++; } g.son = us; g.enBuyuk = std::max(g.enBuyuk, int(s));
+    if (g.p[s].empty() && o.n) { eksikSay_ += (b & 2) != 0; g.p[s].assign(o.p, o.p + o.n); g.var++; } g.son = us; g.enBuyuk = std::max(g.enBuyuk, int(s));
     ilerlet(us);
 }
 void Alici::ilerlet(uint64_t us) {
@@ -237,7 +245,7 @@ void Alici::tik(uint64_t us) {
         if (us - g.ilk > 90000 && us - g.son > 25000) vazgec = true;
         if (g.istekSay >= 5 || us - g.istek < uint64_t(g.istekSay ? 14000 : 0) || us - g.son < (kuyrukKesik ? 0u : 3000u)) continue;
         Yaz y; y(uint8_t(ISTE))(c.first)(uint8_t(0)); int k = 0; for (int i = 0; i < sinir && k < 200; i++) if (g.p[size_t(i)].empty()) { y(uint16_t(i)); k++; }
-        if (k) { y.b[5] = uint8_t(k); sifreli(y.b); if (!g.istekSay) eksikSay_ += uint32_t(k); g.istek = us; g.istekSay++; }
+        if (k) { y.b[5] = uint8_t(k); sifreli(y.b); g.istek = us; g.istekSay++; }
     }
     // Arada hiç parçası gelmemiş kare
     if (!anahtarBekle_) for (uint32_t n = son_ + 1; n < enYeni && n < son_ + 12; n++) if (!kare_.count(n)) { auto s = kare_.upper_bound(n); if (s != kare_.end() && us - s->second.ilk > 20000) vazgec = true; }
@@ -245,9 +253,10 @@ void Alici::tik(uint64_t us) {
     if (durum_ == BAGLI && anahtarBekle_ && kare_.empty() && us - sonAnahtarIstek_ > 100000) { sonAnahtarIstek_ = us; sifreli(Yaz()(uint8_t(TAMKARE)).b); }
     if (kare_.size() > 30) kare_.erase(kare_.begin());
     if (us - sonGeri_ > (girYeni_ ? 8000u : 30000u)) {
+        const float dal = std::min(std::min(dilim_[0], dilim_[1]), std::min(dilim_[2], dilim_[3])); kuyruk_ = us - dilimUs_ > 300000 ? 0 : pkt_ >= 4 && kuyruk_ > 60 ? kuyruk_ : dal;
         float kay = gelenSay_ ? float(eksikSay_) / float(gelenSay_ + eksikSay_) : 0;
-        sifreli(Yaz()(uint8_t(GERI))(son_)(yanki_)(uint16_t(std::min<uint64_t>(yanki_ ? (us - yankiUs_) / 100 : 0, 65000)))(uint16_t(std::min(kuyruk_ * 10, 65000.f)))(uint16_t(kay * 1000))(gir_.x)(gir_.y)(gir_.dugme)(uint8_t(gir_.var))(gir_.teker)(uint32_t(0)).b);
-        kuyrukGos_ += (kuyruk_ - kuyrukGos_) * .1f; kuyruk_ = 0; gelenSay_ = eksikSay_ = 0; sonGeri_ = us; girYeni_ = false; yanki_ = 0;
+        sifreli(Yaz()(uint8_t(GERI))(son_)(yanki_)(uint16_t(std::min<uint64_t>(yanki_ ? (us - yankiUs_) / 100 : 0, 65000)))(uint16_t(std::min(kuyruk_ * 10, 65000.f)))(uint16_t(kay * 1000))(gir_.x)(gir_.y)(gir_.dugme)(uint8_t(gir_.var))(gir_.teker)(ag_).b);
+        kuyrukGos_ += (kuyruk_ - kuyrukGos_) * .1f; kuyruk_ = 0; pkt_ = 0; gelenSay_ = eksikSay_ = 0; sonGeri_ = us; girYeni_ = false; yanki_ = 0;
     }
     if (us - olcUs_ > 1000000) { float s = float(us - olcUs_) * 1e-6f; mbit_ = float(olcBayt_) * 8e-6f / s; kareSn_ = int(float(olcKare_) / s + .5f); olcBayt_ = 0; olcKare_ = 0; olcUs_ = us; }
 }
