@@ -8,6 +8,34 @@ permissions:
   contents: write
 
 jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q g++-mingw-w64-x86-64-posix > /dev/null && bilgisayar/derle.sh Avuc-Bilgisayar.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: Avuc-Bilgisayar, path: Avuc-Bilgisayar.exe }
+
+  # Gerçek Windows'ta uçtan uca: ekranı yakala, sıkıştır, yolla, al; gelen görüntü açılıyor mu, fare oynuyor mu
+  windows-sina:
+    needs: windows
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Avuc-Bilgisayar }
+      - shell: pwsh
+        run: |
+          Install-WindowsFeature Server-Media-Foundation | Out-Null
+          $p = Start-Process .\Avuc-Bilgisayar.exe -ArgumentList '--sina','12','cikti.h264' -Wait -PassThru -RedirectStandardOutput cikti.txt
+          Get-Content cikti.txt; Get-Content avuc_gunluk.txt; "cikis $($p.ExitCode)"; Get-Item cikti.h264
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
+          ffmpeg -v error -y -i cikti.h264 -vf fps=1 kare%02d.jpg; Get-Item kare*.jpg | Select-Object Name, Length
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-sina, path: "*.txt\n*.jpg" }
+
   derle:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
