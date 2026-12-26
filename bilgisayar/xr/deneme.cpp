@@ -43,7 +43,7 @@ float gur(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
 float3 gok(float3 d) { float y = saturate(d.y); float3 k = lerp(float3(.62, .74, .66), float3(.13, .36, .62), pow(y, .55)); float g = saturate(dot(d, normalize(float3(.45, .62, .35)))); return k + float3(1, .75, .4) * (pow(g, 300) * 2 + pow(g, 8) * .16); }
 float4 f(C c) : SV_Target {
   float3 d = c.w - goz.xyz; float u = length(d); d /= u; if (r.a > 3.5) return float4(gok(d), 1); if (r.a > 2.5) return float4(r.rgb, 1);
-  float3 n = r.a > .5 && r.a < 1.5 ? normalize(cross(ddx(c.w), ddy(c.w))) : normalize(c.n); if (dot(n, d) > 0) n = -n; float3 k = r.rgb;
+  float3 n = r.a > .5 && r.a < 1.5 ? normalize(cross(ddx(c.w), ddy(c.w))) : normalize(c.n); if (r.a > .5 && r.a < 1.5 && dot(n, d) > 0) n = -n; float3 k = r.rgb;
   if (r.a < .5) { float a = gur(c.w.xz * .7), b = gur(c.w.xz * 5), e = gur(c.w.xz * 23); k = lerp(float3(.055, .15, .035), float3(.17, .27, .07), a * .6 + b * .4) * (.75 + .5 * e); k = lerp(k, float3(.20, .15, .085), smoothstep(.62, .75, gur(c.w.xz * .33 + 7)) * .8);
     float s = 1; for (int i = 0; i < 40; i++) { float2 q = c.w.xz - golge[i].xy; s *= 1 - golge[i].w * saturate(1 - dot(q, q) / (golge[i].z * golge[i].z + 1e-5)); } k *= s; }
   float3 g = normalize(float3(.45, .62, .35)); float3 is = float3(1.35, 1.12, .82) * saturate(dot(n, g)) + lerp(float3(.13, .17, .10), float3(.34, .46, .52), n.y * .5 + .5); k *= is;
