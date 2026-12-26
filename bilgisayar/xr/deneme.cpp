@@ -22,7 +22,7 @@
 #include <vector>
 static PFN_xrGetInstanceProcAddr gpa; static XrInstance orn = XR_NULL_HANDLE;
 #define AL(ad) PFN_xr##ad ad; gpa(orn, "xr" #ad, reinterpret_cast<PFN_xrVoidFunction *>(&ad))
-static void olmaz(const char *n, long k) { char b[200]; snprintf(b, sizeof b, "%s (%ld)", n, k); printf("HATA %s\n", b); fflush(stdout); if (!getenv("CI")) MessageBoxA(nullptr, b, "Avuc deneme", MB_OK); ExitProcess(1); }
+static void olmaz(const char *n, long k) { char b[200]; snprintf(b, sizeof b, "%s (%ld)", n, k); printf("HATA %s\n", b); fflush(stdout); { char y[MAX_PATH]; GetTempPathA(MAX_PATH, y); strcat(y, "avuc_deneme.txt"); if (FILE *f = fopen(y, "w")) { fprintf(f, "HATA %s\n", b); fclose(f); } } if (!getenv("CI")) MessageBoxA(nullptr, b, "Avuc deneme", MB_OK); ExitProcess(1); }
 #define X(c) do { XrResult r_ = (c); if (XR_FAILED(r_)) olmaz(#c, r_); } while (0)
 #define H(c) do { HRESULT r_ = (c); if (FAILED(r_)) olmaz(#c, r_); } while (0)
 struct M { float m[16]; };

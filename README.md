@@ -2,7 +2,7 @@
 
 Telefonu karton bir gözlüğe takınca açılan, açık kaynak bir VR evi. Hedef: pahalı bir başlık alamayanların da kendi evi, elleri ve oyunları olan bir VR sistemi kullanabilmesi.
 
-**Durum:** v0.10. Ev, kafa takibi, mercek ayarı, kamerayla eller ve odada hareket (6DoF) telefonda çalışır. 6DoF açılmadan önce uygulama telefonu ölçer, yetmezse 3DoF ile devam eder. Bilgisayar ekranı kablosuz olarak eve gelir ve elle kullanılır (ilk sürüm).
+**Durum:** v0.11. Ev, kafa takibi, mercek ayarı, kamerayla eller ve odada hareket (6DoF) telefonda çalışır. 6DoF açılmadan önce uygulama telefonu ölçer, yetmezse 3DoF ile devam eder. Bilgisayar ekranı kablosuz olarak eve gelir ve elle kullanılır. OpenXR kullanan VR oyunları (Direct3D 11/12) SteamVR olmadan, Avuç'un kendi VR sistemiyle açılır (ilk sürüm; yalnızca SteamVR/OpenVR kullanan oyunlar ve Vulkan/OpenGL henüz yok).
 
 **Gizlilik:** Kamera yalnızca elleri bulmak için kullanılır. Kamera görüntüsü telefondan çıkmaz ve kaydedilmez. Ağ izni yalnızca izin verdiğin bilgisayara ev ağı içinden bağlanmak içindir; aktarım şifrelidir, sunucumuz yoktur. Sorun arama kaydı (İndirilenler/avuc_kayit) yalnızca sayı içerir: sensör değerleri ve nokta koordinatları.
 

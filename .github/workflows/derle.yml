@@ -58,11 +58,14 @@ jobs:
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
           $kotu = 0; $d = (Resolve-Path xr\deneme.exe).Path
           foreach ($t in @(@('d3d11', "`"$d`" --kucuk"), @('yukleyici', "`"$d`" --kucuk --yukleyici `"$y`""), @('d3d12', "`"$d`" --kucuk --d3d12 --yukleyici `"$y`""))) {
+            # Sınama makinesi yönetici olarak çalışır; resmî yükleyici o durumda XR_RUNTIME_JSON'a bakmaz. Bu yüzden "bütün oyunlar" kaydını da burada sınıyoruz
+            if ($t[0] -eq 'yukleyici') { Start-Process .\Avuc-Bilgisayar.exe -Wait -ArgumentList "--xr-kaydet `"$env:LOCALAPPDATA\Avuc\avuc_xr.json`""; "kayit: " + (Get-ItemProperty 'HKLM:\SOFTWARE\Khronos\OpenXR\1').ActiveRuntime }
             "=== $($t[0])"; $k = $t[1].Replace('"', '\"')
             $p = Start-Process .\Avuc-Bilgisayar.exe -ArgumentList "--sina-xr 14 $($t[0]).h264 `"$k`"" -Wait -PassThru -RedirectStandardOutput cikti.txt
-            Get-Content cikti.txt; Get-Content "$env:LOCALAPPDATA\Avuc\oyun_gunluk.txt"; Get-Content avuc_gunluk.txt -Tail 12; "cikis $($p.ExitCode)"; if ($p.ExitCode -ne 0) { $kotu++ }
+            Get-Content cikti.txt; Get-Content "$env:LOCALAPPDATA\Avuc\oyun_gunluk.txt"; if (Test-Path "$env:TEMP\avuc_deneme.txt") { Get-Content "$env:TEMP\avuc_deneme.txt"; Remove-Item "$env:TEMP\avuc_deneme.txt" }; Get-Content avuc_gunluk.txt -Tail 12; "cikis $($p.ExitCode)"; if ($p.ExitCode -ne 0) { $kotu++ }
             ffmpeg -v error -y -i "$($t[0]).h264" -vf "select=eq(n\,60),scale=640:-1" -frames:v 1 -pix_fmt yuvj420p -q:v 6 kucuk.jpg; if (Test-Path kucuk.jpg) { "RESIM $($t[0]) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("kucuk.jpg")); Remove-Item kucuk.jpg }
           }
+          Start-Process .\Avuc-Bilgisayar.exe -Wait -ArgumentList '--xr-geri'; $son = (Get-ItemProperty 'HKLM:\SOFTWARE\Khronos\OpenXR\1').ActiveRuntime; "geri alindi: [$son]"; if ($son) { $kotu++ }
           exit $kotu
 
   derle:
