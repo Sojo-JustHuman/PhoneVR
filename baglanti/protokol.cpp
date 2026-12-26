@@ -13,18 +13,20 @@
 namespace ag {
 namespace {
 enum : uint8_t { DUYURU = 1, SELAM, KARSILIK, ACIKLA, ARAMA, SIFRELI = 16 };
-enum : uint8_t { VIDEO = 1, DURUM, GERI, ISTE, TAMKARE, HOSCA };
+enum : uint8_t { VIDEO = 1, DURUM, GERI, ISTE, TAMKARE, HOSCA, POZ };
 const uint8_t IMZA[4] = {'A', 'V', 'U', 'C'};
 struct Yaz {
     Bayt b;
     template <class T> Yaz &operator()(T v) { for (size_t i = 0; i < sizeof(T); i++) b.push_back(uint8_t(uint64_t(v) >> (8 * i))); return *this; }
     Yaz &ham(const uint8_t *p, size_t n) { b.insert(b.end(), p, p + n); return *this; }
+    Yaz &kesir(const float *f, int n) { for (int i = 0; i < n; i++) { uint32_t v; memcpy(&v, f + i, 4); (*this)(v); } return *this; }
     Yaz &metin(const std::string &s) { size_t n = std::min<size_t>(s.size(), 60); (*this)(uint8_t(n)); return ham(reinterpret_cast<const uint8_t *>(s.data()), n); }
 };
 struct Oku {
     const uint8_t *p; size_t n; bool ol = true;
     template <class T> T al() { if (n < sizeof(T)) { ol = false; return T(0); } uint64_t v = 0; for (size_t i = 0; i < sizeof(T); i++) v |= uint64_t(p[i]) << (8 * i); p += sizeof(T); n -= sizeof(T); return T(v); }
     bool ham(uint8_t *o, size_t k) { if (n < k) return ol = false; memcpy(o, p, k); p += k; n -= k; return true; }
+    void kesir(float *f, int k) { for (int i = 0; i < k; i++) { uint32_t v = al<uint32_t>(); memcpy(f + i, &v, 4); if (!std::isfinite(f[i]) || std::fabs(f[i]) > 1000) { f[i] = 0; ol = false; } } }
     std::string metin() { size_t k = al<uint8_t>(); if (n < k) { ol = false; return {}; } std::string s(reinterpret_cast<const char *>(p), k); p += k; n -= k; for (char &c : s) if (uint8_t(c) < 32) c = ' '; return s; }
 };
 Yaz basla(uint8_t tur) { Yaz y; y.ham(IMZA, 4)(tur)(uint8_t(SURUM)); return y; }
@@ -87,7 +89,7 @@ bool selamMi(const uint8_t *p, size_t n) { Oku o{p, n}; uint8_t t; return basi(o
 // ============================================================ Verici
 Verici::Verici(const Kimlik &k, Yolla y) : kim_(k), yolla_(std::move(y)) {}
 void Verici::sifreli(const Bayt &m) { Bayt b = k_.kapat(m); yolla_(b.data(), b.size()); }
-void Verici::bitir() { durum_ = BOS; k_ = Kanal(); sira_.clear(); eski_.clear(); gir_ = {}; anahtar_ = true; }
+void Verici::bitir() { durum_ = BOS; k_ = Kanal(); sira_.clear(); eski_.clear(); gir_ = {}; poz_ = {}; anahtar_ = true; }
 void Verici::kapat() { if (k_.acik) sifreli(Yaz()(uint8_t(HOSCA)).b); bitir(); }
 void Verici::izin(bool e) {
     if (durum_ != ONAY) return;
@@ -115,6 +117,10 @@ void Verici::paket(const uint8_t *p, size_t n, uint64_t us) {
         } else if (t == ISTE) {
             uint32_t kare = o.al<uint32_t>(); int k = o.al<uint8_t>();
             for (const Giden &g : eski_) if (g.no == kare && us - g.us < 200000) for (int i = 0; i < k; i++) { uint16_t s = o.al<uint16_t>(); if (o.ol && s < g.p.size()) { Bayt y = g.p[s]; uint32_t z = uint32_t(us); memcpy(&y[10], &z, 4); y[9] |= 2; sifreli(y); } }
+        } else if (t == POZ) {
+            Poz p; p.no = o.al<uint32_t>(); o.kesir(p.bas, 7); o.kesir(&p.fov[0][0], 8);
+            for (PozEl &e : p.el) { e.var = o.al<uint8_t>() != 0; o.kesir(e.tutus, 7); o.kesir(e.isaret, 7); e.tetik = float(o.al<uint8_t>()) / 255; e.kavra = float(o.al<uint8_t>()) / 255; }
+            if (o.ol && (int32_t(p.no - poz_.no) > 0 || !poz_.no)) poz_ = p;
         } else if (t == TAMKARE) { if (us - sonAnahtar_ > 120000) { anahtar_ = true; sonAnahtar_ = us; } }
         return;
     }
@@ -144,13 +150,14 @@ bool Verici::kareIste(uint64_t us) {
     return kareNo_ - onay_ < 8 || (!eski_.empty() && us - eski_.back().us > 250000);
 }
 bool Verici::anahtarIste() { bool a = anahtar_; anahtar_ = false; return a; }
-void Verici::kare(const uint8_t *v, size_t n, bool anahtar, uint64_t yak, uint64_t us) {
+void Verici::kare(const uint8_t *v, size_t n, bool anahtar, uint64_t yak, uint64_t us, const KareOn *on) {
     if (durum_ != BAGLI || !n) return;
+    Bayt ek; if (on) { Yaz y; y(on->pozNo).kesir(on->q, 4).kesir(&on->fov[0][0], 8); ek = std::move(y.b); ek.insert(ek.end(), v, v + n); v = ek.data(); n = ek.size(); }
     gidBayt_ += n; if (us - gidUs_ > 500000) { giden_ = double(gidBayt_) * 8e6 / double(us - gidUs_); gidBayt_ = 0; gidUs_ = us; }   // boş yolun hızı bilinemez: kullanılmayan hız artırılmaz
     if (anahtar) { sira_.clear(); sonAnahtar_ = us; }
     Giden g; g.no = ++kareNo_; g.us = us; size_t top = (n + PARCA - 1) / PARCA; if (top > 4000) return;
     for (size_t i = 0; i < top; i++) {
-        Yaz y; y(uint8_t(VIDEO))(g.no)(uint16_t(i))(uint16_t(top))(uint8_t(anahtar))(uint32_t(0))(uint32_t(yak))(im_.x)(im_.y)(uint8_t(im_.gorunur));
+        Yaz y; y(uint8_t(VIDEO))(g.no)(uint16_t(i))(uint16_t(top))(uint8_t(uint8_t(anahtar) | (on ? 4 : 0)))(uint32_t(0))(uint32_t(yak))(im_.x)(im_.y)(uint8_t(im_.gorunur));
         y.ham(v + i * PARCA, std::min(PARCA, n - i * PARCA)); sira_.push_back(y.b); g.p.push_back(std::move(y.b));
     }
     eski_.push_back(std::move(g)); while (eski_.size() > 40) eski_.pop_front();
@@ -162,7 +169,7 @@ void Verici::tik(uint64_t us) {
     if (durum_ == TANISMA) return;
     if (us - sonDurum_ > (durum_ == BAGLI ? 15000u : 250000u) || (imYeni_ && us - sonDurum_ > 8000)) {
         // Bağlıyken hep küçük paketler akar: telefonun kablosuz kartı uyursa her paket 100 ms bekler
-        sonDurum_ = us; imYeni_ = false; sifreli(Yaz()(uint8_t(DURUM))(uint8_t(durum_ == BAGLI ? 1 : 0))(uint16_t(en_))(uint16_t(boy_))(im_.x)(im_.y)(uint8_t(im_.gorunur))(uint32_t(us))(uint16_t(std::min(rtt_ * 10, 65000.f))).b);
+        sonDurum_ = us; imYeni_ = false; sifreli(Yaz()(uint8_t(DURUM))(uint8_t(durum_ == BAGLI ? 1 : 0))(uint16_t(en_))(uint16_t(boy_))(im_.x)(im_.y)(uint8_t(im_.gorunur))(uint32_t(us))(uint16_t(std::min(rtt_ * 10, 65000.f)))(uint8_t(oyun_)).b);
     }
     // Paketleri zamana yay: bir anda boşaltılan yüzlerce paketi kablosuz ağ düşürür
     double dt = krediUs_ ? std::min(double(us - krediUs_) * 1e-6, .01) : 0; krediUs_ = us;
@@ -176,7 +183,7 @@ void Alici::sifreli(const Bayt &m) { Bayt b = k_.kapat(m); yolla_(b.data(), b.si
 void Alici::baglan(const uint8_t *pc, uint64_t us) {
     kapat(); memcpy(pc_, pc, 32); gec_ = kimlikUret(); durum_ = TANISMA; basla_ = us; sonSelam_ = 0; acikladi_ = false; sonPaket_ = us; kod_.clear();
     for (float &x : dilim_) x = 0;
-    kare_.clear(); son_ = 0; anahtarBekle_ = true; baz_[0] = baz_[1] = INT64_MAX; kuyruk_ = kuyrukGos_ = 0; yanki_ = 0; en_ = boy_ = 0; im_ = {}; gelenSay_ = eksikSay_ = 0;
+    kare_.clear(); son_ = 0; anahtarBekle_ = true; baz_[0] = baz_[1] = INT64_MAX; kuyruk_ = kuyrukGos_ = 0; yanki_ = 0; en_ = boy_ = 0; oyun_ = false; im_ = {}; gelenSay_ = eksikSay_ = 0;
 }
 void Alici::kapat() { if (k_.acik) for (int i = 0; i < 2; i++) sifreli(Yaz()(uint8_t(HOSCA)).b); k_ = Kanal(); durum_ = BOS; kare_.clear(); }
 void Alici::paket(const uint8_t *p, size_t n, uint64_t us) {
@@ -187,7 +194,7 @@ void Alici::paket(const uint8_t *p, size_t n, uint64_t us) {
         else if (t == DURUM) {
             uint8_t d = o.al<uint8_t>(); if (d == 2) { durum_ = REDDEDILDI; k_ = Kanal(); return; }
             if (d == 1 && durum_ != BAGLI) durum_ = BAGLI;
-            int e = o.al<uint16_t>(), b = o.al<uint16_t>(); Imlec i; i.x = o.al<uint16_t>(); i.y = o.al<uint16_t>(); i.gorunur = o.al<uint8_t>() != 0; if (o.ol) { en_ = e; boy_ = b; im_ = i; uint32_t g = o.al<uint32_t>(); uint16_t r = o.al<uint16_t>(); if (o.ol) { olc(g, us); yanki_ = g; yankiUs_ = us; rtt_ = float(r) / 10; } }
+            int e = o.al<uint16_t>(), b = o.al<uint16_t>(); Imlec i; i.x = o.al<uint16_t>(); i.y = o.al<uint16_t>(); i.gorunur = o.al<uint8_t>() != 0; if (o.ol) { en_ = e; boy_ = b; im_ = i; uint32_t g = o.al<uint32_t>(); uint16_t r = o.al<uint16_t>(); if (o.ol) { olc(g, us); yanki_ = g; yankiUs_ = us; rtt_ = float(r) / 10; oyun_ = o.al<uint8_t>() != 0; } }
         } else if (t == HOSCA) { durum_ = KOPTU; k_ = Kanal(); }
         return;
     }
@@ -206,6 +213,12 @@ void Alici::olc(uint32_t gon, uint64_t us) {
     // Son 200 ms'nin en küçüğü: arada hızlı gelen paket varsa yol açıktır, gecikenler yalnızca dalgalanmadır. Hepsi gecikiyorsa sıra vardır
     if (us - dilimUs_ > 50000) { for (int j = 3; j > 0; j--) dilim_[j] = dilim_[j - 1]; dilim_[0] = k; dilimUs_ = us; } else dilim_[0] = std::min(dilim_[0], k);
 }
+void Alici::pozYolla(const Poz &p) {
+    if (durum_ != BAGLI) return;
+    Yaz y; y(uint8_t(POZ))(p.no).kesir(p.bas, 7).kesir(&p.fov[0][0], 8);
+    for (const PozEl &e : p.el) y(uint8_t(e.var)).kesir(e.tutus, 7).kesir(e.isaret, 7)(uint8_t(std::min(std::max(e.tetik, 0.f), 1.f) * 255))(uint8_t(std::min(std::max(e.kavra, 0.f), 1.f) * 255));
+    sifreli(y.b);
+}
 void Alici::video(const uint8_t *p, size_t n, uint64_t us) {
     Oku o{p, n}; uint32_t no = o.al<uint32_t>(); uint16_t s = o.al<uint16_t>(), top = o.al<uint16_t>(); uint8_t b = o.al<uint8_t>(); uint32_t gon = o.al<uint32_t>(); o.al<uint32_t>();
     Imlec i; i.x = o.al<uint16_t>(); i.y = o.al<uint16_t>(); i.gorunur = o.al<uint8_t>() != 0; if (!o.ol || !top || s >= top || top > 4000) return;
@@ -214,7 +227,7 @@ void Alici::video(const uint8_t *p, size_t n, uint64_t us) {
     if (!(b & 2)) { yanki_ = gon; yankiUs_ = us; }
     if (no <= son_ && son_ - no < 100000) return;
     if (anahtarBekle_ && !(b & 1)) return;
-    Gelen &g = kare_[no]; if (g.p.empty()) { g.p.resize(top); g.ilk = us; g.anahtar = b & 1; } if (g.p.size() != top) return;
+    Gelen &g = kare_[no]; if (g.p.empty()) { g.p.resize(top); g.ilk = us; g.anahtar = b & 1; g.vr = (b & 4) != 0; } if (g.p.size() != top) return;
     if (g.p[s].empty() && o.n) { eksikSay_ += (b & 2) != 0; g.p[s].assign(o.p, o.p + o.n); g.var++; } g.son = us; g.enBuyuk = std::max(g.enBuyuk, int(s));
     ilerlet(us);
 }
@@ -224,6 +237,7 @@ void Alici::ilerlet(uint64_t us) {
         auto sec = kare_.end(); for (auto i = kare_.begin(); i != kare_.end(); ++i) if (i->second.var == int(i->second.p.size()) && (i->second.anahtar || (!anahtarBekle_ && i->first == son_ + 1))) { sec = i; if (!i->second.anahtar) break; }
         if (sec == kare_.end()) return;
         Kare k; k.no = sec->first; k.anahtar = sec->second.anahtar; k.us = us; for (Bayt &b : sec->second.p) k.v.insert(k.v.end(), b.begin(), b.end());
+        if (sec->second.vr) { Oku o{k.v.data(), k.v.size()}; k.on.pozNo = o.al<uint32_t>(); o.kesir(k.on.q, 4); o.kesir(&k.on.fov[0][0], 8); k.vr = o.ol; k.v.erase(k.v.begin(), k.v.begin() + std::min<long>(52, long(k.v.size()))); }
         son_ = k.no; anahtarBekle_ = false; kare_.erase(kare_.begin(), std::next(sec)); olcKare_++;
         if (kareGeldi) kareGeldi(std::move(k));
     }

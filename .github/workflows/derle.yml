@@ -12,7 +12,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -y -q g++-mingw-w64-x86-64-posix > /dev/null && bilgisayar/derle.sh Avuc-Bilgisayar.exe
+      - run: sudo apt-get update -q && sudo apt-get install -y -q g++-mingw-w64-x86-64-posix > /dev/null && mkdir -p xr && bilgisayar/derle.sh Avuc-Bilgisayar.exe xr
+      - uses: actions/upload-artifact@v4
+        with: { name: xr, path: xr }
       - uses: actions/upload-artifact@v4
         with: { name: Avuc-Bilgisayar, path: Avuc-Bilgisayar.exe }
 
@@ -36,6 +38,31 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-sina, path: "*.txt\n*.jpg" }
+
+  # VR oyunu yolu: gerçek bir OpenXR oyunu bizim sistemle açılır, görüntüsü telefona gider (D3D11, D3D12, resmî yükleyici)
+  windows-xr:
+    needs: windows
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Avuc-Bilgisayar }
+      - uses: actions/download-artifact@v4
+        with: { name: xr, path: xr }
+      - shell: pwsh
+        run: |
+          Install-WindowsFeature Server-Media-Foundation | Out-Null
+          nuget install OpenXR.Loader -OutputDirectory paket | Out-Null
+          $y = (Get-ChildItem paket -Recurse -Filter openxr_loader.dll | Where-Object FullName -match 'x64\\release\\bin' | Where-Object FullName -notmatch 'uwp' | Select-Object -First 1).FullName; "yukleyici: $y"
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
+          $kotu = 0; $d = (Resolve-Path xr\deneme.exe).Path
+          foreach ($t in @(@('d3d11', "`"$d`""), @('yukleyici', "`"$d`" --yukleyici `"$y`""), @('d3d12', "`"$d`" --d3d12 --yukleyici `"$y`""))) {
+            "=== $($t[0])"; $k = $t[1].Replace('"', '\"')
+            $p = Start-Process .\Avuc-Bilgisayar.exe -ArgumentList "--sina-xr 14 $($t[0]).h264 `"$k`"" -Wait -PassThru -RedirectStandardOutput cikti.txt
+            Get-Content cikti.txt; Get-Content "$env:LOCALAPPDATA\Avuc\oyun_gunluk.txt"; Get-Content avuc_gunluk.txt -Tail 12; "cikis $($p.ExitCode)"; if ($p.ExitCode -ne 0) { $kotu++ }
+            ffmpeg -v error -y -i "$($t[0]).h264" -vf "select=eq(n\,60),scale=640:-1" -frames:v 1 -q:v 6 kucuk.jpg; if (Test-Path kucuk.jpg) { "RESIM $($t[0]) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("kucuk.jpg")); Remove-Item kucuk.jpg }
+          }
+          exit $kotu
 
   derle:
     needs: windows

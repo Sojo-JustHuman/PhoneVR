@@ -6,13 +6,15 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <d3d10.h>
-#include <dxgi1_2.h>
+#include <d3d11_1.h>
+#include <dxgi1_4.h>
 #include <mfapi.h>
 #include <mferror.h>
 #include <mfidl.h>
 #include <mftransform.h>
 #include <strmif.h>
 #include <codecapi.h>
+#include "xr/ortak.h"
 #include "yakala.h"
 #include <algorithm>
 #include <cstdio>
@@ -50,6 +52,7 @@ struct EkranKaynagi::Ic {
         if (tutuluyor && dup) dup->ReleaseFrame();
         tutuluyor = false;
         if (m) { m->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0); m->ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0); Com<IMFShutdown> s; if (SUCCEEDED(m->QueryInterface(IID_IMFShutdown, s.bos()))) s->Shutdown(); }
+        for (auto &x : oyM) x.sil(); for (auto &x : oyT) x.sil(); hazir = 0;
         api.sil(); ol.sil(); m.sil(); yon.sil(); for (Hedef &h : hedef) { h.v.sil(); h.t.sil(); } vi.sil(); vp.sil(); ve.sil(); vc.sil(); vd.sil(); okuma.sil(); son.sil(); dup.sil(); c.sil(); d.sil(); istek = 0; baslik.clear();
     }
     // Ana ekranı hangi ekran kartı çiziyorsa onu kullan
@@ -157,7 +160,11 @@ struct EkranKaynagi::Ic {
         HATA(CoCreateInstance(YAZILIM_H264, nullptr, CLSCTX_INPROC_SERVER, IID_IMFTransform, m.bos()), "yazilim sikistirici"); return sikistiriciKur(false);
     }
     bool olaylar() { if (!ol) return true; for (;;) { Com<IMFMediaEvent> e; HRESULT h = ol->GetEvent(MF_EVENT_FLAG_NO_WAIT, e.al()); if (h == MF_E_NO_EVENTS_AVAILABLE) return true; if (FAILED(h)) { yaz("olay", h); return false; } MediaEventType t = MEUnknown; e->GetType(&t); if (t == METransformNeedInput) istek++; else if (t == METransformHaveOutput) hazir++; } }
-    int hazir = 0;
+    int hazir = 0; Com<ID3D11Texture2D> oyT[3]; Com<IDXGIKeyedMutex> oyM[3];
+    bool aygit(IDXGIAdapter1 *a) {
+        HRESULT h = E_FAIL; for (UINT f : {UINT(D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT), UINT(D3D11_CREATE_DEVICE_BGRA_SUPPORT)}) if (SUCCEEDED(h = D3D11CreateDevice(a, D3D_DRIVER_TYPE_UNKNOWN, nullptr, f, nullptr, 0, D3D11_SDK_VERSION, d.al(), nullptr, c.al()))) break;
+        HATA(h, "D3D11"); Com<ID3D10Multithread> mt; if (SUCCEEDED(d->QueryInterface(IID_ID3D10Multithread, mt.bos()))) mt->SetMultithreadProtected(TRUE); return true;
+    }
     bool cikar(std::vector<uint8_t> &o, bool &anahtar, bool &var) {
         MFT_OUTPUT_STREAM_INFO si{}; m->GetOutputStreamInfo(0, &si); MFT_OUTPUT_DATA_BUFFER b{}; Com<IMFSample> s; Com<IMFMediaBuffer> mb; var = false;
         if (!(si.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES))) { HATA(MFCreateSample(s.al()), "ornek"); HATA(MFCreateMemoryBuffer(std::max<DWORD>(si.cbSize, DWORD(gEn * gBoy)), mb.al()), "tampon"); s->AddBuffer(mb.p); b.pSample = s.p; }
@@ -185,6 +192,15 @@ struct EkranKaynagi::Ic {
 EkranKaynagi::EkranKaynagi(Gunluk g) : ic(new Ic) { ic->g = std::move(g); }
 EkranKaynagi::~EkranKaynagi() { ic->kapat(); if (ic->mf) MFShutdown(); }
 bool EkranKaynagi::ac(bool y) { ic->kapat(); if (!ic->ekranAc()) { ic->kapat(); return false; } if (!ic->sikistiriciAc(y)) { ic->kapat(); return false; } return true; }
+bool EkranKaynagi::oyunAc(LUID l, int en, int boy, long nesil, bool y) {
+    Ic &i = *ic; i.kapat(); Com<IDXGIFactory4> f; Com<IDXGIAdapter1> a; Com<ID3D11Device1> d1; HRESULT h = CreateDXGIFactory1(IID_IDXGIFactory4, f.bos()); if (SUCCEEDED(h)) h = f->EnumAdapterByLuid(l, IID_IDXGIAdapter1, a.bos());
+    if (FAILED(h) || !i.aygit(a.p) || FAILED(i.d->QueryInterface(IID_ID3D11Device1, d1.bos()))) { i.yaz("oyun ekran karti", h); i.kapat(); return false; }
+    DXGI_ADAPTER_DESC1 ad; a->GetDesc1(&ad); char n[200]; WideCharToMultiByte(CP_UTF8, 0, ad.Description, -1, n, sizeof n, nullptr, nullptr); i.kart = n; i.en = i.gEn = en; i.boy = i.gBoy = boy;
+    for (int k = 0; k < 3; k++) { wchar_t b[64]; dokuAdi(b, nesil, k); h = d1->OpenSharedResourceByName(b, DXGI_SHARED_RESOURCE_READ, IID_ID3D11Texture2D, i.oyT[k].bos()); if (SUCCEEDED(h)) h = i.oyT[k]->QueryInterface(IID_IDXGIKeyedMutex, i.oyM[k].bos()); if (FAILED(h)) { i.yaz("oyun dokusu", h); i.kapat(); return false; } }
+    D3D11_TEXTURE2D_DESC t{}; t.Width = UINT(en); t.Height = UINT(boy); t.MipLevels = t.ArraySize = 1; t.Format = DXGI_FORMAT_B8G8R8A8_UNORM; t.SampleDesc.Count = 1; t.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    if (FAILED(h = i.d->CreateTexture2D(&t, nullptr, i.son.al())) || !i.sikistiriciAc(y)) { i.yaz("oyun sikistirici", h); i.kapat(); return false; } return true;
+}
+bool EkranKaynagi::oyunKare(int k) { Ic &i = *ic; if (k < 0 || k > 2 || !i.oyM[k] || i.oyM[k]->AcquireSync(0, 8) != S_OK) return false; i.c->CopyResource(i.son.p, i.oyT[k].p); i.oyM[k]->ReleaseSync(0); return true; }
 EkranKaynagi::Sonuc EkranKaynagi::bekle(int ms) {
     if (!ic->dup) return KOPTU;
     if (ic->tutuluyor) { ic->dup->ReleaseFrame(); ic->tutuluyor = false; }

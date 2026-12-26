@@ -6,12 +6,15 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <windows.h>
 typedef std::function<void(const std::string &)> Gunluk;
 struct Bolge { long sol = 0, ust = 0, en = 0, boy = 0; };
 class EkranKaynagi {
   public:
     explicit EkranKaynagi(Gunluk); ~EkranKaynagi();
     bool ac(bool yazilim);                  // yazilim: ekran kartı sıkıştırıcısını hiç deneme
+    bool oyunAc(LUID kart, int en, int boy, long nesil, bool yazilim);   // VR oyununun ortak dokularını aç
+    bool oyunKare(int sira);                // o dokuyu al (sonra sikistir)
     enum Sonuc { AYNI, YENI, IMLEC, KOPTU };
     Sonuc bekle(int ms);                    // ekran değişene kadar en çok ms bekler
     Bolge bolge() const;                    // ekranın masaüstündeki yeri
