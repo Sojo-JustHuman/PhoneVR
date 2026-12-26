@@ -124,6 +124,16 @@ precision highp float; in vec2 uv; out vec4 c;
 // Yazılar uzaktan titremesin: piksel başına dört örnek
 void main(){ vec2 x=dFdx(uv), y=dFdy(uv); vec3 r=texture(d,uv+x*0.125+y*0.375).rgb+texture(d,uv-x*0.125-y*0.375).rgb+texture(d,uv+x*0.375-y*0.125).rgb+texture(d,uv-x*0.375+y*0.125).rgb; c=vec4(r*0.25,1.0); })";
 
+// Oyun karesi: çizildiği andan beri baş döndüyse görüntüyü o kadar kaydır (bakış, ağın gecikmesini beklemesin)
+const char *OYUN_V = R"(#version 300 es
+layout(location=0) in vec2 p; uniform vec4 g; uniform mat3 R; out vec3 y;
+void main(){ y=R*vec3(mix(-g.x,g.y,p.x*0.5+0.5),mix(-g.z,g.w,p.y*0.5+0.5),-1.0); gl_Position=vec4(p,0.0,1.0); })";
+const char *OYUN_F = R"(
+precision highp float; in vec3 y; out vec4 c; uniform mat4 D; uniform vec4 f; uniform float goz;
+void main(){ c=vec4(0.0,0.0,0.0,1.0); if(y.z>-0.05) return; vec2 t=y.xy/-y.z, u=vec2((t.x+f.x)/(f.x+f.y),(t.y+f.z)/(f.z+f.w));
+  vec2 k=smoothstep(vec2(0.0),vec2(0.02),u)*smoothstep(vec2(0.0),vec2(0.02),1.0-u); u.x=(clamp(u.x,0.001,0.999)+goz)*0.5;
+  c.rgb=texture(d,(D*vec4(u,0.0,1.0)).xy).rgb*k.x*k.y; })";
+
 enum Sayfa { ANA, AYAR, OLCUM, SONUC, PC, TANIT };
 enum Dugme { YOK, BILGISAYAR, ISIK, GOZLUK, ORTALA, KAYIT, HAREKET, TAMAM, VAZGEC, KES, TEKRAR, ISARET, SAGTIK, KAYDIR, ELTANIT, GERI, VARSAYILAN, PC0 = 50, AZ0 = 100, COK0 = 200 };
 struct Alan { int id; float x, y, en, boy; bool acik, tekrar; };
@@ -170,6 +180,9 @@ struct Ev::Ic {
     Bilgisayar pc; ag::Kimlik pcKimlik{}; bool pcKimlikVar = false; std::string pcSon; bool pcOtoDene = true; ag::Girdi pcGir; float pcEn = 2.2f, pcSag = 0; bool pcSol = false; double pcBas = 0;
     std::vector<Bilgisayar::Bulunan> pcListe; Bilgisayar::Bilgi pcB; std::string telefonAdi = "Telefon";
     GLuint vP = 0, vVao = 0, vVbo = 0, vDoku = 0; GLenum vHedef = 0; float vMat[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}; bool vVar = false;
+    // VR oyunu: gelen karelerin hangi başla çizildiği ve yollanan başların anı
+    GLuint oP = 0; std::mutex oKilit; struct OyunKare { int sira = 0; bool vr = false; ag::KareOn on; } oKare[64]; int oSira = 0, vSira = 0; OyunKare oSon; uint32_t pozNo = 0; double pozAn[256] = {}, pozSon = 0; float yas = 0;
+    bool oyunVar() const { return pcEkran() && vVar && oSon.vr; }
     // Başla nişan (bilgisayar ekranında)
     bool basIsaret = true; Suzgec nisX{.9f, 9}, nisY{.9f, 9}; struct { double t = -1; float x = 0, y = 0; } nisIz[16]; int nisN = 0; float nisKx = 0, nisKy = 0, nisDx = 0, nisDy = 0; V3 nisEl; bool nisSur = false;
     bool sagKur = false, kaydiriyor = false; float kayY = 0; std::string agYazi; int agBilgi = 0;
@@ -475,7 +488,7 @@ struct Ev::Ic {
     // ------------------------------------------------------------ bilgisayar
     void pcAc() {
         if (!pcKimlikVar) { pcKimlik = ag::kimlikUret(); pcKimlikVar = true; sakla(); }
-        pcOtoDene = true; vVar = false; pcGir = {}; pc.ac(pcKimlik, telefonAdi); sayfa = PC;
+        pcOtoDene = true; vVar = false; oSon = {}; yas = 0; pcGir = {}; pc.ac(pcKimlik, telefonAdi); sayfa = PC;
     }
     void pcSayfasi() {
         if (denemeSayfa < 0) { pcB = pc.bilgi(); pcListe = pc.liste(); int a; { std::lock_guard<std::mutex> l(kilit); a = agBilgi; } pc.agBilgi(uint32_t(a)); agYazi = a >> 16 == 0 ? "" : a >> 16 < 3000 ? "2,4 GHz" : "5 GHz"; }
@@ -524,10 +537,42 @@ struct Ev::Ic {
         if (memcmp(&g, &pcGir, sizeof g)) { pcGir = g; pc.girdi(g); }
     }
     float pcDokun = 0;
+    void pozYolla(double t) {
+        if (!pcEkran() || denemeSayfa >= 0 || (!pcB.oyun && t - pozSon < .1)) return;
+        pozSon = t; ag::Poz p; p.no = ++pozNo; pozAn[p.no % 256] = t; p.yasMs = uint16_t(sikistir(yas * 1000, 0, 9999)); const float ileri = std::fmin(TAHMIN + yas, .085f);
+        Q y; { std::lock_guard<std::mutex> l(kilit); y = sabit ? sabitYon : kafa.yon(ileri); } V3 kay = hareket.kayma(ileri), goz = V3{0, GOZ_YUKSEKLIGI - .075f, .08f} + kay + dondur(y, {0, .075f, -.08f});
+        auto koy = [](float *f, V3 v, Q q) { f[0] = v.x; f[1] = v.y; f[2] = v.z; f[3] = q.x; f[4] = q.y; f[5] = q.z; f[6] = q.w; }; koy(p.bas, goz, y);
+        for (int i = 0; i < 2; i++) { Gorus r = gozGorusu(g, ek, i); const float *k = &r.sol; for (int j = 0; j < 4; j++) p.fov[i][j] = std::tan(std::atan(k[j]) + .10f); }   // 6 derece pay: baş dönünce kenar boş kalmasın
+        for (int s = 0; s < 2; s++) {
+            const EvEli &h = eller[s]; ag::PozEl &e = p.el[s]; if (!(e.var = h.gorunur > .3f)) continue;
+            // OpenXR tutuş duruşu: x avuca dik, -z serçeden işarete (tutulan sapın yönü)
+            V3 ust = birim(h.p[5] - h.p[17]), x = birim(capraz(h.p[9] - h.p[0], ust)), z = ust * -1, yy = capraz(z, x); koy(e.tutus, h.p[0] * .4f + h.p[9] * .6f, eksenlerden(x, yy, z));
+            Q iy = donusten({0, -h.cy, 0}) * donusten({h.cp, 0, 0}); koy(e.isaret, (h.p[5] + h.p[9]) * .5f, iy);
+            float kv = 0; const int uc[3] = {12, 16, 20}, dip[3] = {9, 13, 17}; for (int i = 0; i < 3; i++) kv += sikistir((1.45f - boy(h.p[uc[i]] - h.p[0]) / std::fmax(boy(h.p[dip[i]] - h.p[0]), .01f)) / .35f, 0, 1) / 3;
+            e.kavra = kv; e.tetik = h.tutuyor ? 1 : std::fmin(h.tutma * .5f, .5f);
+        }
+        pc.poz(p);
+    }
+    static Q eksenlerden(V3 x, V3 y, V3 z) {
+        float t = x.x + y.y + z.z; Q q;
+        if (t > 0) { float s = std::sqrt(t + 1) * 2; q = {(y.z - z.y) / s, (z.x - x.z) / s, (x.y - y.x) / s, s / 4}; }
+        else if (x.x > y.y && x.x > z.z) { float s = std::sqrt(1 + x.x - y.y - z.z) * 2; q = {s / 4, (y.x + x.y) / s, (z.x + x.z) / s, (y.z - z.y) / s}; }
+        else if (y.y > z.z) { float s = std::sqrt(1 + y.y - x.x - z.z) * 2; q = {(y.x + x.y) / s, s / 4, (z.y + y.z) / s, (z.x - x.z) / s}; }
+        else { float s = std::sqrt(1 + z.z - x.x - y.y) * 2; q = {(z.x + x.z) / s, (z.y + y.z) / s, s / 4, (x.y - y.x) / s}; }
+        return birim(q);
+    }
+    void dortgenKur() { if (vVao) return; glGenVertexArrays(1, &vVao); glBindVertexArray(vVao); glGenBuffers(1, &vVbo); glBindBuffer(GL_ARRAY_BUFFER, vVbo); const float q[] = {-1, -1, 1, -1, -1, 1, 1, 1}; glBufferData(GL_ARRAY_BUFFER, sizeof q, q, GL_STATIC_DRAW); glVertexAttribPointer(0, 2, GL_FLOAT, false, 0, nullptr); glEnableVertexAttribArray(0); }
+    std::string videoBas() const { return vHedef == GL_TEXTURE_2D ? "#version 300 es\nprecision highp float; uniform sampler2D d;" : "#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\nprecision highp float; uniform samplerExternalOES d;"; }
+    void oyunCiz(int i, Q yon) {
+        dortgenKur(); if (!oP) oP = program(pl, OYUN_V, (videoBas() + OYUN_F).c_str());
+        glBindFramebuffer(GL_FRAMEBUFFER, gozFbo[i]); glViewport(0, 0, gozEn, gozBoy); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glUseProgram(oP);
+        const ag::KareOn &o = oSon.on; Q f = birim(tersi(Q{o.q[0], o.q[1], o.q[2], o.q[3]}) * yon); V3 x = dondur(f, {1, 0, 0}), y = dondur(f, {0, 1, 0}), z = dondur(f, {0, 0, 1}); const float R[9] = {x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z}; Gorus r = gozGorusu(g, ek, i);
+        glUniform4f(glGetUniformLocation(oP, "g"), r.sol, r.sag, r.alt, r.ust); glUniformMatrix3fv(glGetUniformLocation(oP, "R"), 1, false, R); glUniformMatrix4fv(glGetUniformLocation(oP, "D"), 1, false, vMat); glUniform4fv(glGetUniformLocation(oP, "f"), 1, o.fov[i]); glUniform1f(glGetUniformLocation(oP, "goz"), float(i));
+        glActiveTexture(GL_TEXTURE0); glBindTexture(vHedef, vDoku); glBindVertexArray(vVao); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
     void videoCiz(const M4 &T) {
         if (!vVar || !vDoku) return;
-        if (!vP) { std::string f = vHedef == GL_TEXTURE_2D ? "#version 300 es\nprecision highp float; uniform sampler2D d;" : "#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\nprecision highp float; uniform samplerExternalOES d;"; f += VIDEO_F; vP = program(pl, VIDEO_V, f.c_str());
-            glGenVertexArrays(1, &vVao); glBindVertexArray(vVao); glGenBuffers(1, &vVbo); glBindBuffer(GL_ARRAY_BUFFER, vVbo); const float q[] = {-1, -1, 1, -1, -1, 1, 1, 1}; glBufferData(GL_ARRAY_BUFFER, sizeof q, q, GL_STATIC_DRAW); glVertexAttribPointer(0, 2, GL_FLOAT, false, 0, nullptr); glEnableVertexAttribArray(0); }
+        dortgenKur(); if (!vP) vP = program(pl, VIDEO_V, (videoBas() + VIDEO_F).c_str());
         M4 Z; Z.m[14] = .002f; Z = T * Z; glDisable(GL_BLEND); glUseProgram(vP); glUniformMatrix4fv(glGetUniformLocation(vP, "M"), 1, false, Z.m); glUniformMatrix4fv(glGetUniformLocation(vP, "D"), 1, false, vMat); glUniform4f(glGetUniformLocation(vP, "b"), 0, 0, pcEn / 2, pcBoy() / 2);
         glActiveTexture(GL_TEXTURE0); glBindTexture(vHedef, vDoku); glBindVertexArray(vVao); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); glEnable(GL_BLEND);
     }
@@ -752,7 +797,8 @@ struct Ev::Ic {
         const V3 kay = denemeSayfa == ANA ? V3{denemeIler, 0, -denemeIler * .3f} : hareket.kayma(TAHMIN);
         V3 boyun = V3{0, GOZ_YUKSEKLIGI - .075f, .08f} + kay, gozler = boyun + dondur(yon, {0, .075f, -.08f}), ileri = dondur(yon, {0, 0, -1});
         elleriGuncelle(t, dt, boyun, gozler, yon);
-        const bool basla = pcEkran() && basIsaret;       // baş gösterir, parmaklar tıklar
+        pozYolla(t); const bool oyun = oyunVar(); if (oyun && dok) { dok = false; std::lock_guard<std::mutex> l(kilit); kafa.ortala(); hareket.ortala(); }   // oyunda ekrana dokunmak önünü ortalar
+        const bool basla = !oyun && pcEkran() && basIsaret;       // baş gösterir, parmaklar tıklar
         if (!eller[etkin].tutuyor) {                     // kullanılan el işini bitirmeden öteki araya girmesin; öteki el tıklayarak devralır
             EvEli &b = eller[1 - etkin]; const bool var = basla ? eller[etkin].gorunur > .5f : eller[etkin].panelde, vb = basla ? b.gorunur > .5f : b.panelde;
             if (vb && (!var || (b.tutuyor && !b.oncekiTutus))) etkin = 1 - etkin;
@@ -785,6 +831,7 @@ struct Ev::Ic {
             float u = std::hypot(ux, uy) - (elle && a.id == bakilan ? .03f : 0);
             if (a.acik && u < enYakin) { enYakin = u; yeni = a.id; tekrar = a.tekrar; }
         }
+        if (oyun) { panelde = false; yeni = YOK; }
         if (yeni != bakilan) { bakilan = yeni; sure = 0; kilitli = false; }
         else if (yeni && !kilitli && !elle) sure += dt;
         if (elle) {                                     // birleştirme anında bas; +/- düğmelerinde basılı tutunca tekrarla
@@ -793,7 +840,7 @@ struct Ev::Ic {
             else if (e.tutuyor && yeni && tekrar) { e.basiliSure += dt; if (e.basiliSure > .55f) { e.basiliSure -= .12f; dok = true; } }
             sure = 0;
         }
-        pcSag -= dt; pcDokun -= dt; if (pcEkran()) { bool ekranda = panelde && !yeni; pcGirdi(elle ? &eller[etkin] : nullptr, ekranda || pcSol, bx, by, dok, yeni); if (ekranda || yeni == KAYDIR || kaydiriyor) dok = false; }
+        pcSag -= dt; pcDokun -= dt; if (pcEkran() && !oyun) { bool ekranda = panelde && !yeni; pcGirdi(elle ? &eller[etkin] : nullptr, ekranda || pcSol, bx, by, dok, yeni); if (ekranda || yeni == KAYDIR || kaydiriyor) dok = false; }
         for (EvEli &e : eller) { e.oncekiTutus = e.tutuyor; }
         if (yeni && ((!kilitli && sure >= BEKLEME) || dok)) { bas(yeni); sure = 0; kilitli = !tekrar; if (sayfa == AYAR && yeni == GOZLUK) kilitli = true; }
 
@@ -837,6 +884,7 @@ struct Ev::Ic {
         glBindBuffer(GL_ARRAY_BUFFER, pVbo); glBufferData(GL_ARRAY_BUFFER, k.size() * sizeof(PanelKose), k.data(), GL_STREAM_DRAW);
 
         for (int goz = 0; goz < 2; goz++) {
+            if (oyun) { oyunCiz(goz, yon); continue; }
             Gorus r = gozGorusu(g, ek, goz);
             V3 yer = gozler + dondur(yon, {(goz ? 1 : -1) * .0315f, 0, 0});
             M4 M = bakisHacmi(r.sol, r.sag, r.alt, r.ust, .08f, 60) * gorus(yon, yer);
@@ -898,12 +946,17 @@ void Ev::konumKaresi(const uint8_t *y, int en, int boy, int satir, float odak, i
 void Ev::telefonBilgi(const std::string &s) { ic->hareket.telefonBilgi(s); }
 std::vector<uint8_t> Ev::kayitAl() { std::lock_guard<std::mutex> l(ic->kilit); return std::move(ic->kayitCikan); }
 void Ev::telefonAdi(const std::string &s) { ic->telefonAdi = s; }
-bool Ev::videoAl(std::vector<uint8_t> &v, bool &a, int &en, int &boy, int ms) { if (!ic->pc.kareAl(v, a, ms)) return false; auto b = ic->pc.bilgi(); en = b.en; boy = b.boy; return true; }
+bool Ev::videoAl(std::vector<uint8_t> &v, bool &a, int &en, int &boy, int &sira, int ms) {
+    ag::Alici::Kare k; if (!ic->pc.kareAl(k, ms)) return false; v.swap(k.v); a = k.anahtar; { std::lock_guard<std::mutex> l(ic->oKilit); sira = ++ic->oSira; ic->oKare[sira % 64] = {sira, k.vr, k.on}; }
+    auto b = ic->pc.bilgi(); en = b.en; boy = b.boy; return true; }
 void Ev::videoSifirla() { ic->pc.cozucuSifirlandi(); }
-void Ev::videoDoku(unsigned d, unsigned hedef, const float *m) { ic->vDoku = d; ic->vHedef = hedef; if (m) memcpy(ic->vMat, m, 64); ic->vVar = m != nullptr; }
+void Ev::videoDoku(unsigned d, unsigned hedef, const float *m, int sira) {
+    if (m && sira) { std::lock_guard<std::mutex> l(ic->oKilit); const auto &o = ic->oKare[sira % 64]; if (o.sira == sira) { ic->oSon = o; uint32_t n = o.on.pozNo; if (o.vr && n && ic->pozNo - n < 250) { float y = float(ic->son - ic->pozAn[n % 256]); ic->yas += (y - ic->yas) * .05f; } } }
+    ic->vDoku = d; ic->vHedef = hedef; if (m) memcpy(ic->vMat, m, 64); ic->vVar = m != nullptr; }
 void Ev::agBilgi(int mhz, int mbit) { std::lock_guard<std::mutex> l(ic->kilit); ic->agBilgi = mhz << 16 | (mbit & 0xffff); }
 void Ev::arkaPlan() { ic->pc.kes(); }
 void Ev::denemePc(int durum, int en, int boy) { ic->denemeSayfa = PC; ic->pcB.durum = ag::Alici::Durum(durum); ic->pcB.en = en; ic->pcB.boy = boy; ic->pcB.kod = "4821"; ic->pcB.ad = "SALON"; ic->pcB.kareSn = 60; ic->pcB.kuyrukMs = 3; ic->pcB.gecikmeMs = 8; ic->agYazi = "5 GHz"; ic->pcListe.resize(1); ic->pcListe[0].ad = "SALON"; ic->pcListe[0].adres = "192.168.1.20"; }
+void Ev::denemeOyun(Q q, const float f[2][4]) { ic->oSon.vr = true; ic->oSon.on.q[0] = q.x; ic->oSon.on.q[1] = q.y; ic->oSon.on.q[2] = q.z; ic->oSon.on.q[3] = q.w; memcpy(ic->oSon.on.fov, f, 32); }
 bool Ev::konumAcik() { return ic->hareket.olcum([](TelefonOlcumu &o) { return o.kamerayiSabitle(); }); }
 void Ev::denemeHareket(int s, float i) { ic->denemeSayfa = s; ic->denemeIler = i; if (s == TANIT) { ic->tanitBas = 0; ic->kamera = CALISIYOR; } }
 void Ev::kameraDurumu(KameraDurumu d) { std::lock_guard<std::mutex> l(ic->kilit); ic->kamera = d; }

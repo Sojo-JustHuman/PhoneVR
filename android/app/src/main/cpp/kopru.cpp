@@ -77,10 +77,10 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_avuc_ev_Kopru_konumAcik(JNIEnv *,
 J(telefonAdi)(JNIEnv *e, jclass, jstring s) { const char *c = e->GetStringUTFChars(s, nullptr); if (c) { ev->telefonAdi(c); e->ReleaseStringUTFChars(s, c); } }
 extern "C" JNIEXPORT jint JNICALL Java_com_avuc_ev_Kopru_videoAl(JNIEnv *e, jclass, jobject h, jintArray b, jint ms) {
     static std::vector<uint8_t> v;                    // yalnızca çözücü iş parçacığı kullanır
-    bool a = false; int en = 0, boy = 0; if (!ev->videoAl(v, a, en, boy, ms) || jlong(v.size()) > e->GetDirectBufferCapacity(h)) return 0;
-    memcpy(adres<uint8_t>(e, h), v.data(), v.size()); jint q[3] = {a, en, boy}; e->SetIntArrayRegion(b, 0, 3, q); return jint(v.size());
+    bool a = false; int en = 0, boy = 0, sira = 0; if (!ev->videoAl(v, a, en, boy, sira, ms) || jlong(v.size()) > e->GetDirectBufferCapacity(h)) return 0;
+    memcpy(adres<uint8_t>(e, h), v.data(), v.size()); jint q[4] = {a, en, boy, sira}; e->SetIntArrayRegion(b, 0, 4, q); return jint(v.size());
 }
 J(videoSifirla)(JNIEnv *, jclass) { ev->videoSifirla(); }
-J(videoDoku)(JNIEnv *e, jclass, jint d, jint h, jfloatArray m) { float x[16]; e->GetFloatArrayRegion(m, 0, 16, x); ev->videoDoku(unsigned(d), unsigned(h), x); }
+J(videoDoku)(JNIEnv *e, jclass, jint d, jint h, jfloatArray m, jint sira) { float x[16]; e->GetFloatArrayRegion(m, 0, 16, x); ev->videoDoku(unsigned(d), unsigned(h), x, sira); }
 J(arkaPlan)(JNIEnv *, jclass) { ev->arkaPlan(); }
 J(agBilgi)(JNIEnv *, jclass, jint m, jint h) { ev->agBilgi(m, h); }

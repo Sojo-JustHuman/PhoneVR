@@ -92,7 +92,7 @@ bool srgbMi(DXGI_FORMAT f) { return f == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || f ==
 
 struct Oturum {
     Ornek *or_; Com<ID3D11Device> d; Com<ID3D11DeviceContext> c, er; Com<ID3D12Device> d12; Com<ID3D12CommandQueue> kuy; Com<ID3D12Fence> cit12; Com<ID3D11Fence> cit11; UINT64 citDeger = 0;
-    Com<ID3D11VertexShader> vs; Com<ID3D11PixelShader> ps; Com<ID3D11Buffer> sb; Com<ID3D11SamplerState> or2; Com<ID3D11RasterizerState> rs; Com<ID3D11BlendState> bl; Com<ID3D11DepthStencilState> ds;
+    Com<ID3D11VertexShader> vs; Com<ID3D11PixelShader> ps; Com<ID3D11Buffer> sb; Com<ID3D11SamplerState> or2; Com<ID3D11RasterizerState> rs; Com<ID3D11BlendState> bl; Com<ID3D11DepthStencilState> ds; Com<ID3D11Query> bitti[2];
     struct { Com<ID3D11Texture2D> t; Com<ID3D11RenderTargetView> r; Com<IDXGIKeyedMutex> m; HANDLE h = nullptr; } cikis[3]; int enG = 960, boyG = 1088;
     XrSessionState durum = XR_SESSION_STATE_UNKNOWN; bool basladi = false, kareAcik = false, bekledi = false, cikisIstendi = false; int kareSay = 0; XrTime sonraki = 0; uint32_t kareNo = 0;
     std::vector<EylemSeti *> setler; bool bagli = false; std::string profil; XrDurum anlik{}; std::map<XrDuration, int> bos;
@@ -105,7 +105,7 @@ struct Oturum {
         D3D11_SAMPLER_DESC s{}; s.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR; s.AddressU = s.AddressV = s.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP; s.MaxLOD = D3D11_FLOAT32_MAX; d->CreateSamplerState(&s, or2.al());
         D3D11_RASTERIZER_DESC r{}; r.FillMode = D3D11_FILL_SOLID; r.CullMode = D3D11_CULL_NONE; r.DepthClipEnable = FALSE; d->CreateRasterizerState(&r, rs.al());
         D3D11_BLEND_DESC l{}; l.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL}; d->CreateBlendState(&l, bl.al());
-        D3D11_DEPTH_STENCIL_DESC z{}; d->CreateDepthStencilState(&z, ds.al()); if (FAILED(d->CreateDeferredContext(0, er.al()))) { gunluk("ertelenmis cizim yok"); return false; }
+        D3D11_DEPTH_STENCIL_DESC z{}; d->CreateDepthStencilState(&z, ds.al()); D3D11_QUERY_DESC qd{D3D11_QUERY_EVENT, 0}; for (auto &q : bitti) d->CreateQuery(&qd, q.al()); if (FAILED(d->CreateDeferredContext(0, er.al()))) { gunluk("ertelenmis cizim yok"); return false; }
         Ortak *o = ort(); if (!o) return false;
         LONG nes = InterlockedIncrement(&o->nesil); D3D11_TEXTURE2D_DESC t{}; t.Width = UINT(enG * 2); t.Height = UINT(boyG); t.MipLevels = t.ArraySize = 1; t.Format = DXGI_FORMAT_B8G8R8A8_UNORM; t.SampleDesc.Count = 1; t.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE; t.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
         InterlockedExchange(&o->son, -1);
@@ -296,8 +296,11 @@ static F(EndFrame)(XrSession s, const XrFrameEndInfo *e) {
             }
         }
     }
-    Com<ID3D11CommandList> cl; if (SUCCEEDED(er->FinishCommandList(FALSE, cl.al()))) t->c->ExecuteCommandList(cl.p, TRUE); t->c->Flush(); t->cikis[i].m->ReleaseSync(0);
-    LARGE_INTEGER q; QueryPerformanceCounter(&q); o->kare[i] = b; MemoryBarrier(); o->sonQpc = q.QuadPart; InterlockedExchange(&o->son, i); InterlockedIncrement(&o->kareSay); SetEvent(ortakOlay); t->kareNo++; if (t->kareNo == 1) gunluk("ilk kare verildi"); return XR_SUCCESS;
+    Com<ID3D11CommandList> cl; if (SUCCEEDED(er->FinishCommandList(FALSE, cl.al()))) t->c->ExecuteCommandList(cl.p, TRUE); if (t->bitti[t->kareNo & 1]) t->c->End(t->bitti[t->kareNo & 1].p); t->c->Flush(); t->cikis[i].m->ReleaseSync(0);
+    LARGE_INTEGER q; QueryPerformanceCounter(&q); o->kare[i] = b; MemoryBarrier(); o->sonQpc = q.QuadPart; InterlockedExchange(&o->son, i); InterlockedIncrement(&o->kareSay); SetEvent(ortakOlay); t->kareNo++;
+    // Ekran kartı yetişemiyorsa kare biriktirme: bir önceki bitmeden yenisine geçme, yoksa her biri gecikmeye eklenir
+    if (t->kareNo > 1 && t->bitti[t->kareNo & 1]) { XrTime b0 = simdi(); BOOL ol = FALSE; while (t->c->GetData(t->bitti[t->kareNo & 1].p, &ol, sizeof ol, 0) == S_FALSE && simdi() - b0 < 200000000) Sleep(0); }
+    if (t->kareNo == 1) gunluk("ilk kare verildi"); return XR_SUCCESS;
 }
 
 // ------------------------------------------------------------ eylemler

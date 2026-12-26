@@ -41,7 +41,8 @@ struct Girdi { uint16_t x = 0, y = 0; uint8_t dugme = 0; bool var = false; int16
 
 // VR oyunu: telefondan giden baş ve eller. Yer metre, yerden yükseklikle; dönüş x y z w; x sağ, y yukarı, -z ileri
 struct PozEl { bool var = false; float tutus[7] = {}, isaret[7] = {}; float tetik = 0, kavra = 0; };
-struct Poz { uint32_t no = 0; float bas[7] = {}, fov[2][4] = {}; PozEl el[2]; };
+struct Poz { uint32_t no = 0; uint16_t yasMs = 0;      // yasMs: telefonda ölçülen baş -> ekran gecikmesi
+    float bas[7] = {}, fov[2][4] = {}; PozEl el[2]; };
 // Oyun karesinin başındaki bilgi: hangi baş konumuyla çizildi
 struct KareOn { uint32_t pozNo = 0; float q[4] = {0, 0, 0, 1}, fov[2][4] = {}; };
 

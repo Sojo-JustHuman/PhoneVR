@@ -38,12 +38,13 @@ class Ev {
     std::vector<uint8_t> kayitAl();                   // saklanacak sorun arama kaydı (boşsa yok). Görüntü içermez
     // Bilgisayar ekranı. Çözücü iş parçacığı kareleri buradan alır; çizim iş parçacığı dokuyu bildirir
     void telefonAdi(const std::string &);
-    bool videoAl(std::vector<uint8_t> &h264, bool &anahtar, int &en, int &boy, int ms);
+    bool videoAl(std::vector<uint8_t> &h264, bool &anahtar, int &en, int &boy, int &sira, int ms);   // sira: karenin numarası, doku gösterilince geri verilir
     void videoSifirla();                              // çözücü yeniden kuruldu: tam kare gerek
-    void videoDoku(unsigned doku, unsigned hedef, const float *matris);   // matris null: görüntü yok
+    void videoDoku(unsigned doku, unsigned hedef, const float *matris, int sira = 0);   // matris null: görüntü yok
     void agBilgi(int mhz, int mbit);                  // kablosuz ağın bandı ve hızı
     void arkaPlan();                                  // uygulama arkaya geçti
     void denemePc(int durum, int en, int boy);        // yalnızca görüntü denemesi
+    void denemeOyun(Q yon, const float fov[2][4]);    // yalnızca görüntü denemesi: gelen kare bu yönle çizilmiş bir oyun karesi
     bool konumAcik();                                 // odak sabitlensin mi
 
     void sec();                                       // ekrana dokunma / kumanda tuşu: beklemeden seç

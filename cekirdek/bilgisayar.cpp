@@ -11,11 +11,12 @@ void Bilgisayar::girdi(const Girdi &g) { std::lock_guard<std::mutex> l(k_); if (
 void Bilgisayar::cozucuSifirlandi() { std::lock_guard<std::mutex> l(k_); sira_.clear(); if (al_) al_->yenidenBasla(); }
 Bilgisayar::Bilgi Bilgisayar::bilgi() {
     std::lock_guard<std::mutex> l(k_); Bilgi b; if (!al_) return b;
-    b.durum = al_->durum(); b.kod = al_->kod(); b.ad = sec_.ad; b.en = al_->en(); b.boy = al_->boy(); b.kareSn = al_->kareSn(); b.mbit = al_->mbit(); b.kuyrukMs = al_->kuyrukMs(); b.gecikmeMs = al_->gecikmeMs(); b.imlec = al_->imlec(); return b;
+    b.durum = al_->durum(); b.kod = al_->kod(); b.ad = sec_.ad; b.en = al_->en(); b.boy = al_->boy(); b.kareSn = al_->kareSn(); b.oyun = al_->oyun(); b.mbit = al_->mbit(); b.kuyrukMs = al_->kuyrukMs(); b.gecikmeMs = al_->gecikmeMs(); b.imlec = al_->imlec(); return b;
 }
-bool Bilgisayar::kareAl(std::vector<uint8_t> &o, bool &anahtar, int ms) {
+void Bilgisayar::poz(const Poz &p) { std::lock_guard<std::mutex> l(k_); if (al_) al_->pozYolla(p); }
+bool Bilgisayar::kareAl(Alici::Kare &o, int ms) {
     std::unique_lock<std::mutex> l(k_); if (!v_.wait_for(l, std::chrono::milliseconds(ms), [&] { return !sira_.empty() || dur_; }) || sira_.empty()) return false;
-    o.swap(sira_.front().v); anahtar = sira_.front().anahtar; sira_.pop_front(); return true;
+    o = std::move(sira_.front()); sira_.pop_front(); return true;
 }
 void Bilgisayar::calis() {
     Soket s; if (!s.ac(kapi)) s.ac(0);

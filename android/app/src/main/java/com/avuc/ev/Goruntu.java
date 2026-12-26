@@ -50,7 +50,7 @@ final class Goruntu {
         if (!yeni) return;
         yeni = false;
         try { doku.updateTexImage(); doku.getTransformMatrix(matris); gecerli = true; } catch (RuntimeException e) { return; }
-        Kopru.videoDoku(dokuNo, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, matris);
+        Kopru.videoDoku(dokuNo, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, matris, (int) ((doku.getTimestamp() / 1000 + 8333) / 16666));
     }
 
     // ---- uygulama
@@ -106,9 +106,8 @@ final class Goruntu {
     private void coz() {
         MediaCodec m = null;
         int en = 0, boy = 0, kurulan = -1;
-        long sira = 0;
         ByteBuffer veri = ByteBuffer.allocateDirect(4 << 20);
-        int[] b = new int[3];                         // tam kare mi, en, boy
+        int[] b = new int[4];                         // tam kare mi, en, boy, sıra
         MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
         long sonAg = 0;
         while (calis) {
@@ -119,7 +118,7 @@ final class Goruntu {
                 if (n > 0 && yuzey != null) {
                     boolean anahtar = b[0] != 0;
                     if (b[1] > 0 && (m == null || b[1] != en || b[2] != boy)) {
-                        if (!anahtar) { if (m == null) Kopru.videoSifirla(); continue; }
+                        if (!anahtar) { Kopru.videoSifirla(); continue; }
                         birak(m); m = null;
                         en = b[1]; boy = b[2]; kurulan = nesil;
                         m = kur(en, boy);
@@ -131,7 +130,7 @@ final class Goruntu {
                             ByteBuffer g = m.getInputBuffer(i);
                             veri.limit(n).position(0);
                             g.clear(); g.put(veri); veri.clear();
-                            m.queueInputBuffer(i, 0, n, ++sira * 16666, anahtar ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+                            m.queueInputBuffer(i, 0, n, b[3] * 16666L, anahtar ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
                         }
                     }
                 }

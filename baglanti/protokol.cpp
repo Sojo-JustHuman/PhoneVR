@@ -118,7 +118,7 @@ void Verici::paket(const uint8_t *p, size_t n, uint64_t us) {
             uint32_t kare = o.al<uint32_t>(); int k = o.al<uint8_t>();
             for (const Giden &g : eski_) if (g.no == kare && us - g.us < 200000) for (int i = 0; i < k; i++) { uint16_t s = o.al<uint16_t>(); if (o.ol && s < g.p.size()) { Bayt y = g.p[s]; uint32_t z = uint32_t(us); memcpy(&y[10], &z, 4); y[9] |= 2; sifreli(y); } }
         } else if (t == POZ) {
-            Poz p; p.no = o.al<uint32_t>(); o.kesir(p.bas, 7); o.kesir(&p.fov[0][0], 8);
+            Poz p; p.no = o.al<uint32_t>(); p.yasMs = o.al<uint16_t>(); o.kesir(p.bas, 7); o.kesir(&p.fov[0][0], 8);
             for (PozEl &e : p.el) { e.var = o.al<uint8_t>() != 0; o.kesir(e.tutus, 7); o.kesir(e.isaret, 7); e.tetik = float(o.al<uint8_t>()) / 255; e.kavra = float(o.al<uint8_t>()) / 255; }
             if (o.ol && (int32_t(p.no - poz_.no) > 0 || !poz_.no)) poz_ = p;
         } else if (t == TAMKARE) { if (us - sonAnahtar_ > 120000) { anahtar_ = true; sonAnahtar_ = us; } }
@@ -215,7 +215,7 @@ void Alici::olc(uint32_t gon, uint64_t us) {
 }
 void Alici::pozYolla(const Poz &p) {
     if (durum_ != BAGLI) return;
-    Yaz y; y(uint8_t(POZ))(p.no).kesir(p.bas, 7).kesir(&p.fov[0][0], 8);
+    Yaz y; y(uint8_t(POZ))(p.no)(p.yasMs).kesir(p.bas, 7).kesir(&p.fov[0][0], 8);
     for (const PozEl &e : p.el) y(uint8_t(e.var)).kesir(e.tutus, 7).kesir(e.isaret, 7)(uint8_t(std::min(std::max(e.tetik, 0.f), 1.f) * 255))(uint8_t(std::min(std::max(e.kavra, 0.f), 1.f) * 255));
     sifreli(y.b);
 }

@@ -15,8 +15,8 @@ int main() {
     Bilgisayar t; t.kapi = 47821; t.ac(kt, "Telefon"); auto bekle = [&](auto f, int ms) { for (int i = 0; i < ms / 10; i++) { if (f()) return true; std::this_thread::sleep_for(std::chrono::milliseconds(10)); } return false; };
     auto dene = [&](bool o, const char *a) { printf("%s  %s\n", o ? "tamam" : "HATA ", a); hata += !o; };
     dene(bekle([&] { return !t.liste().empty(); }, 3000) && t.liste()[0].ad == "DENEME", "bilgisayar agda bulundu"); t.baglan(t.liste()[0]);
-    dene(bekle([&] { return t.bilgi().durum == Alici::BAGLI; }, 3000), "baglandi"); Bayt f; bool a; int n = 0; bool ilk = false; for (int i = 0; i < 60; i++) if (t.kareAl(f, a, 100)) { if (!n) ilk = a; n++; }
+    dene(bekle([&] { return t.bilgi().durum == Alici::BAGLI; }, 3000), "baglandi"); Alici::Kare f; int n = 0; bool ilk = false; for (int i = 0; i < 60; i++) if (t.kareAl(f, 100)) { if (!n) ilk = f.anahtar; n++; }
     dene(n > 50 && ilk && t.bilgi().en == 1920, "kareler sirayla geliyor, ilki tam kare"); Girdi g; g.var = true; g.dugme = 1; t.girdi(g); dene(bekle([&] { return dugme == 1; }, 500), "tiklama ulasti");
-    std::this_thread::sleep_for(std::chrono::milliseconds(700)); bool an = false; for (int i = 0; i < 40 && !an; i++) if (t.kareAl(f, a, 100)) { an = a; break; } dene(an, "cozucu takilinca birikmedi, tam kareyle tazelendi");
+    std::this_thread::sleep_for(std::chrono::milliseconds(700)); bool an = false; for (int i = 0; i < 40 && !an; i++) if (t.kareAl(f, 100)) { an = f.anahtar; break; } dene(an, "cozucu takilinca birikmedi, tam kareyle tazelendi");
     t.kapat(); dene(bekle([&] { return dugme == 0; }, 500), "kapatinca dugme birakildi"); dur = true; p.join(); printf(hata ? "%d HATA\n" : "Hepsi tamam\n", hata); return hata;
 }
