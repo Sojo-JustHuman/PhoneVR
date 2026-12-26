@@ -63,7 +63,7 @@ jobs:
             "=== $($t[0])"; $k = $t[1].Replace('"', '\"')
             $p = Start-Process .\Avuc-Bilgisayar.exe -ArgumentList "--sina-xr 14 $($t[0]).h264 `"$k`"" -Wait -PassThru -RedirectStandardOutput cikti.txt
             Get-Content cikti.txt; Get-Content "$env:LOCALAPPDATA\Avuc\oyun_gunluk.txt"; if (Test-Path "$env:TEMP\avuc_deneme.txt") { Get-Content "$env:TEMP\avuc_deneme.txt"; Remove-Item "$env:TEMP\avuc_deneme.txt" }; Get-Content avuc_gunluk.txt -Tail 12; "cikis $($p.ExitCode)"; if ($p.ExitCode -ne 0) { $kotu++ }
-            ffmpeg -v error -y -i "$($t[0]).h264" -vf "select=eq(n\,60),scale=640:-1" -frames:v 1 -pix_fmt yuvj420p -q:v 6 kucuk.jpg; if (Test-Path kucuk.jpg) { "RESIM $($t[0]) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("kucuk.jpg")); Remove-Item kucuk.jpg }
+            ffmpeg -v error -y -i "$($t[0]).h264" -vf "select=eq(n\,60),scale=1100:-1" -frames:v 1 -pix_fmt yuvj420p -q:v 5 kucuk.jpg; if (Test-Path kucuk.jpg) { "RESIM $($t[0]) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("kucuk.jpg")); Remove-Item kucuk.jpg }
           }
           Start-Process .\Avuc-Bilgisayar.exe -Wait -ArgumentList '--xr-geri'; $son = (Get-ItemProperty 'HKLM:\SOFTWARE\Khronos\OpenXR\1').ActiveRuntime; "geri alindi: [$son]"; if ($son) { $kotu++ }
           exit $kotu
@@ -85,6 +85,7 @@ jobs:
           g++ -std=c++17 -O2 testler/goruntu.cpp cekirdek/*.cpp baglanti/protokol.cpp /tmp/mono.o -lEGL -lGLESv2 -pthread -o /tmp/goruntu
           /tmp/goruntu /tmp/o.ham 1200 540 18 0 0 | tee /tmp/g.txt
           python3 testler/oyun_dene.py /tmp/goruntu
+          g++ -std=c++17 -O2 testler/orman_dene.cpp -o /tmp/orman && /tmp/orman
           # 6DoF: telefon kaydı üret (çömelme ve etrafa bakma), bütün zinciri bilinen yolla karşılaştır
           g++ -std=c++17 -O2 testler/konum_cek.cpp cekirdek/*.cpp baglanti/protokol.cpp /tmp/mono.o -lEGL -lGLESv2 -pthread -o /tmp/cek
           g++ -std=c++17 -O2 testler/hareket_dene.cpp cekirdek/hareket.cpp cekirdek/ayarla.cpp cekirdek/konum.cpp cekirdek/kafa.cpp -pthread -o /tmp/dene

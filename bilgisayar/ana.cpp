@@ -186,7 +186,7 @@ static LRESULT CALLBACK pencereIs(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if (m == WM_TIMER) { InvalidateRect(h, nullptr, FALSE); return 0; }
     if (m == WM_COMMAND && (LOWORD(w) == 2 || LOWORD(w) == 3)) {
-        PROCESS_INFORMATION pi{}; if (LOWORD(w) == 2) { std::wstring d = yerelKlasor(); if (kaynakYaz(102, d + L"\\Avuc-Deneme-Oyunu.exe")) oyunBaslat(L"\"" + d + L"\\Avuc-Deneme-Oyunu.exe\"", d, pi); }
+        PROCESS_INFORMATION pi{}; if (LOWORD(w) == 2) { std::wstring d = yerelKlasor(); if (kaynakYaz(102, d + L"\\Avuc-Orman.exe")) oyunBaslat(L"\"" + d + L"\\Avuc-Orman.exe\"", d, pi); }
         else { wchar_t f[MAX_PATH] = L""; OPENFILENAMEW a{}; a.lStructSize = sizeof a; a.hwndOwner = h; a.lpstrFilter = L"Oyun (*.exe)\0*.exe\0"; a.lpstrFile = f; a.nMaxFile = MAX_PATH; a.lpstrTitle = L"VR oyununu se\u00e7"; a.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR; if (!GetOpenFileNameW(&a)) return 0; std::wstring y = f; oyunBaslat(L"\"" + y + L"\"", y.substr(0, y.find_last_of(L'\\')), pi); }
         if (pi.hProcess) { CloseHandle(pi.hProcess); CloseHandle(pi.hThread); } return 0;
     }
@@ -256,12 +256,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     if (n >= 2 && std::wstring(a[1]) == L"--xr-geri") return xrKaydet(L"");
     if (n >= 5 && std::wstring(a[1]) == L"--sina-xr") { AttachConsole(ATTACH_PARENT_PROCESS); return sinamaXr(_wtoi(a[2]), dar(a[3]), a[4]); }
     CreateMutexW(nullptr, TRUE, L"AvucBilgisayar"); if (GetLastError() == ERROR_ALREADY_EXISTS) { MessageBoxW(nullptr, L"Avu\u00e7 zaten a\u00e7\u0131k.", L"Avu\u00e7", MB_OK); return 0; }
-    gunluk("Avuc Bilgisayar 0.11"); Ayarlar ay; ay.oku(); Sunucu s(ay); sv = &s; HDC d = GetDC(nullptr); int px = GetDeviceCaps(d, LOGPIXELSX); ReleaseDC(nullptr, d);
+    gunluk("Avuc Bilgisayar 0.12"); Ayarlar ay; ay.oku(); Sunucu s(ay); sv = &s; HDC d = GetDC(nullptr); int px = GetDeviceCaps(d, LOGPIXELSX); ReleaseDC(nullptr, d);
     f1 = CreateFontW(-24 * px / 96, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"); f2 = CreateFontW(-15 * px / 96, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     WNDCLASSW wc{}; wc.lpfnWndProc = pencereIs; wc.hInstance = hi; wc.lpszClassName = L"Avuc"; wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION); RegisterClassW(&wc);
     HWND h = CreateWindowW(L"Avuc", L"Avu\u00e7 Bilgisayar", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, CW_USEDEFAULT, CW_USEDEFAULT, 500 * px / 96, 330 * px / 96, nullptr, nullptr, hi, nullptr);
     auto dg = [&](const wchar_t *y, int no, int x, int yy, int en, DWORD st) { HWND b = CreateWindowW(L"BUTTON", y, WS_CHILD | WS_VISIBLE | st, x * px / 96, yy * px / 96, en * px / 96, 30 * px / 96, h, HMENU(INT_PTR(no)), hi, nullptr); if (st) { if (HMODULE u = LoadLibraryW(L"uxtheme.dll")) { typedef HRESULT(WINAPI * F)(HWND, LPCWSTR, LPCWSTR); if (F f = reinterpret_cast<F>(reinterpret_cast<void *>(GetProcAddress(u, "SetWindowTheme")))) f(b, L"", L""); } } SendMessageW(b, WM_SETFONT, WPARAM(f2), TRUE); };
-    dg(L"VR denemesi", 2, 24, 160, 140, 0); dg(L"VR oyunu a\u00e7...", 3, 176, 160, 150, 0); dg(L"B\u00fct\u00fcn OpenXR oyunlar\u0131 Avu\u00e7'u kullans\u0131n", 4, 24, 200, 420, BS_CHECKBOX); dg(L"\u0130zinli telefonlar\u0131 unut", 1, 24, 240, 190, 0);
+    dg(L"Orman oyunu", 2, 24, 160, 140, 0); dg(L"VR oyunu a\u00e7...", 3, 176, 160, 150, 0); dg(L"B\u00fct\u00fcn OpenXR oyunlar\u0131 Avu\u00e7'u kullans\u0131n", 4, 24, 200, 420, BS_CHECKBOX); dg(L"\u0130zinli telefonlar\u0131 unut", 1, 24, 240, 190, 0);
     SendDlgItemMessageW(h, 4, BM_SETCHECK, xrBizimMi() ? BST_CHECKED : BST_UNCHECKED, 0);
     s.pencere = h; if (!s.basla(false)) { MessageBoxW(h, L"A\u011f a\u00e7\u0131lamad\u0131.", L"Avu\u00e7", MB_OK); return 1; }
     ShowWindow(h, SW_SHOW); SetTimer(h, 1, 500, nullptr); MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }

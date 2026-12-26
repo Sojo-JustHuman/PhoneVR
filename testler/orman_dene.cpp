@@ -1,0 +1,19 @@
+// Orman oyunu: titreyen, 30/sn gelen ellerle gezilebiliyor mu; duvardan geçiliyor mu; ebelemece dönüyor mu?
+#include "../bilgisayar/xr/orman.h"
+#include <cstdio>
+#include <random>
+using namespace orman;
+static int kotu = 0; static void dene(bool b, const char *ad, float a = 0) { printf("%s %s (%.2f)\n", b ? "tamam " : "HATA  ", ad, a); kotu += !b; }
+struct Kosu { Oyun o; std::mt19937 r{4}; Girdi g; float t = 0, enIc = 1; double son = -1;
+    template <class F> void kos(float sn, F el) { std::normal_distribution<float> z(0, .003f); for (float b = t; t < b + sn; t += 1 / 60.f) { g.bas = {0, 1.5f, 0}; if (t - son > .033) { son = t; el(t - b, g); for (auto &e : g.el) e.p = e.p + V3{z(r), z(r), z(r)}; } o.adim(g, 1 / 60.f); enIc = std::fmin(enIc, o.d.uzak(o.basi(g.bas))); } } };
+int main() {
+    { Kosu k; k.o.dokunma = 1e9f; k.kos(5, [](float, Girdi &g) { for (int i = 0; i < 2; i++) { g.el[i].var = true; g.el[i].p = {i ? .2f : -.2f, 1.27f, -.4f}; } }); V3 a = k.o.basi(k.g.bas); dene(std::hypot(a.x, a.z) < .08f, "eller yerde dururken kaymiyor", std::hypot(a.x, a.z)); }
+    { Kosu k; k.o.dokunma = 1e9f; k.kos(12, [](float t, Girdi &g) { for (int i = 0; i < 2; i++) { float f = std::fmod(t + (i ? .0f : .0f), 1.f); bool it = f < .4f; g.el[i].var = true; float z = it ? -.5f + f / .4f * .35f : -.15f - (f - .4f) / .6f * .35f; g.el[i].p = {i ? .2f : -.2f, it ? 1.24f : 1.42f, z}; } }); V3 a = k.o.basi(k.g.bas); float yol = std::hypot(a.x, a.z); dene(yol > 3, "kol cekerek ilerliyor (m, 12 sn)", yol); dene(k.enIc > .10f, "agaca girmiyor", k.enIc); }
+    { Kosu k; k.o.dokunma = 1e9f; float ust = 0; k.kos(.5f, [](float, Girdi &g) { for (int i = 0; i < 2; i++) { g.el[i].var = true; g.el[i].p = {i ? .2f : -.2f, 1.36f, -.3f}; } }); for (int j = 0; j < 40; j++) { k.kos(.034f, [&](float, Girdi &g) { for (auto &e : g.el) e.p.y = std::fmax(1.36f - .05f * float(j), .95f); }); ust = std::fmax(ust, k.o.basi(k.g.bas).y); } dene(ust > .9f && ust < 4, "yere vurunca zipliyor (goz m)", ust); }
+    { Kosu k; k.o.dokunma = 1e9f; const Sekil *a = nullptr; for (auto &s : k.o.d.s) if (s.tur == 0) { a = &s; break; } V3 b = a->a, y = birim(V3{-b.x, 0, -b.z}); k.o.adim({{0, 1.5f, 0}, {}, 0, 0, false, {0, 0, -1}}, .001f); k.o.P = V3{b.x, .1f, b.z} + y * (a->r + .55f); V3 il = y * -1;
+      float ust = 0; k.kos(14, [&](float t, Girdi &g) { for (int i = 0; i < 2; i++) { float f = std::fmod(t * .8f + (i ? .5f : 0.f), 1.f); g.el[i].var = true; g.el[i].tut = f < .6f; float yy = f < .6f ? .12f - f / .6f * .3f : -.18f + (f - .6f) / .4f * .3f; g.el[i].p = V3{0, 1.5f + yy, 0} + il * .27f + V3{-il.z, 0, il.x} * (i ? .06f : -.06f); } ust = std::fmax(ust, k.o.basi(k.g.bas).y); }); dene(ust > 1.6f, "agaca tirmaniyor (goz m)", ust); }
+    { Kosu k; k.kos(150, [](float, Girdi &) {}); dene(k.o.yakalandi > 0, "duran oyuncu ebeleniyor", float(k.o.yakalandi)); bool ic = true; for (auto &c : k.o.c) ic &= std::hypot(c.p.x, c.p.z) < ALAN && c.p.y > 0 && c.p.y < 9; dene(ic, "canlilar alanda"); }
+    { Kosu k; k.o.ebe = 3; k.o.dokunma = 0; for (int i = 0; i < 60 * 120 && !k.o.yakaladi; i++) { k.g.bas = {0, 1.5f, 0}; V3 a = k.o.basi(k.g.bas), en = k.o.c[0].p; for (auto &c : k.o.c) if (boy(c.p - a) < boy(en - a)) en = c.p; V3 y = birim(V3{en.x - a.x, 0, en.z - a.z}); k.g.ileri = y; k.g.cy = 1; k.g.cx = std::sin(float(i) * .01f) * .4f; k.o.adim(k.g, 1 / 60.f); k.t += 1 / 60.f; } dene(k.o.yakaladi > 0, "oyuncu canliyi yakalayabiliyor (sn)", k.t); }
+    { std::mt19937 r(3); std::uniform_real_distribution<float> u(-1, 1); Kosu k; float enY = 0, enU = 0; k.kos(120, [&](float, Girdi &g) { for (auto &e : g.el) { e.var = u(r) > -.8f; e.tut = u(r) > .3f; e.p = {u(r) * .6f, 1.4f + u(r) * .5f, u(r) * .6f}; } V3 a = k.o.basi(k.g.bas); enY = std::fmax(enY, a.y); enU = std::fmax(enU, std::hypot(a.x, a.z)); }); dene(enU < ALAN && enY < 12 && k.enIc > .05f, "rastgele cirpinma bozmuyor", k.enIc); }
+    printf(kotu ? "%d hata\n" : "Hepsi tamam\n", kotu); return kotu > 0;
+}
